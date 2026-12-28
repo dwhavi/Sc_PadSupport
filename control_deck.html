@@ -10,7 +10,9 @@
           --amber:#f0a86e; }
   * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
   body { margin:0; color:var(--fg);
-         background:radial-gradient(1100px 520px at 50% -120px,#10202f 0%,#070b12 58%) fixed #070b12;
+         background:radial-gradient(900px 420px at 18% -140px,rgba(38,110,160,.20),transparent 60%) fixed,
+                    radial-gradient(900px 460px at 88% -160px,rgba(24,80,130,.16),transparent 60%) fixed,
+                    radial-gradient(1100px 520px at 50% -120px,#10202f 0%,#070b12 58%) fixed #070b12;
          font-family:'Segoe UI','Malgun Gothic','Apple SD Gothic Neo',sans-serif;
          touch-action:manipulation; user-select:none; -webkit-user-select:none; }
   header { display:flex; align-items:center; justify-content:space-between;
@@ -22,41 +24,64 @@
                   background:linear-gradient(180deg,#16303f,#102433);
                   color:#b4e5ec; border-radius:999px; padding:7px 14px; font-size:13px; cursor:pointer; }
   #focusBadge { font-size:12px; color:var(--dim); }
-  #focusBadge.off { color:#ff6b6b; }
+  #focusBadge.off { color:#ffb3b3; font-weight:700; padding:3px 10px; border-radius:999px;
+                    border:1px solid rgba(255,107,107,.55); background:rgba(90,20,20,.45);
+                    box-shadow:0 0 14px rgba(255,80,80,.3); }
   #tabs { display:flex; gap:8px; padding:10px 14px; }
   .tab { flex:1; text-align:center; padding:9px 0; font-size:14px; color:var(--dim);
          background:rgba(18,28,40,.6); border:1px solid rgba(120,170,200,.14);
          border-radius:999px; cursor:pointer;
          transition:background .15s, color .15s, box-shadow .15s, border-color .15s; }
-  .tab.on { color:#04222c; background:linear-gradient(180deg,#6fdcf5,#3ab9d8);
-            border-color:transparent; font-weight:700;
-            box-shadow:0 0 18px rgba(70,200,230,.35), inset 0 1px 0 rgba(255,255,255,.35); }
-  #deckStatus { margin:10px 14px; padding:10px 12px; font-size:12px;
-    border:1px solid rgba(214,170,90,.35); background:linear-gradient(180deg,#241f14,#1a1710);
+  .tab.on { color:#04222c; background:linear-gradient(180deg,#8fe8fa,#3ab9d8);
+            border-color:rgba(160,240,255,.8); font-weight:800; letter-spacing:.5px;
+            box-shadow:0 0 0 1px rgba(70,200,230,.45), 0 0 22px rgba(70,200,230,.45),
+                       inset 0 1px 0 rgba(255,255,255,.45), inset 0 0 18px rgba(255,255,255,.18); }
+  #deckStatus { position:relative; margin:10px 14px; padding:10px 12px 10px 16px; font-size:12px;
+    border:1px solid rgba(214,170,90,.35);
+    background:linear-gradient(180deg,rgba(58,46,24,.55),rgba(26,23,16,.92) 55%);
+    box-shadow:inset 0 1px 0 rgba(255,225,170,.10), inset 3px 0 0 rgba(240,190,110,.65),
+               0 10px 26px rgba(0,0,0,.4);
     color:#e7c88d; border-radius:12px; line-height:1.5; }
-  #deckStatus.ready { background:linear-gradient(180deg,#10271f,#0c1c17);
-                      border-color:rgba(90,200,180,.30); color:#a1d8d3; }
+  #deckStatus::before, #deckStatus::after { content:""; position:absolute; width:14px; height:14px;
+    pointer-events:none; border-color:rgba(240,190,110,.55); border-style:solid; }
+  #deckStatus::before { top:-1px; left:-1px; border-width:2px 0 0 2px; border-radius:12px 0 0 0; }
+  #deckStatus::after { bottom:-1px; right:-1px; border-width:0 2px 2px 0; border-radius:0 0 12px 0; }
+  #deckStatus.ready { background:linear-gradient(180deg,rgba(24,58,48,.55),rgba(12,28,23,.92) 55%);
+                      border-color:rgba(90,200,180,.35); color:#a1d8d3;
+                      box-shadow:inset 0 1px 0 rgba(170,255,230,.10), inset 3px 0 0 rgba(90,217,170,.7),
+                                 0 10px 26px rgba(0,0,0,.4); }
+  #deckStatus.ready::before, #deckStatus.ready::after { border-color:rgba(90,217,170,.55); }
   #common { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px;
             padding:2px 14px 12px; border-bottom:1px solid rgba(120,180,210,.10); }
   #common .btn { min-height:64px; }
-  #common .lbl { font-size:14px; }
+  #common .lbl { font-size:15px; }
   #pageHeading { display:flex; align-items:center; justify-content:space-between; padding:12px 14px 0; gap:8px; }
   #pageName { margin:0; font-size:20px; font-weight:700; letter-spacing:.5px; }
   #pageDescription { margin:5px 0 0; font-size:12px; color:var(--dim); }
   #pageCount { flex-shrink:0; font-size:11px; color:var(--dim); font-variant-numeric:tabular-nums; }
   #grid { padding:0 14px 18px; }
-  .group-title { font-size:11px; color:#9fb6c9; letter-spacing:2px; margin:18px 0 9px;
-                 font-weight:600; padding-left:10px; border-left:2px solid rgba(70,200,230,.55); }
+  .group-title { display:flex; align-items:center; gap:10px; font-size:11px; color:#a8d4e8;
+                 letter-spacing:3px; margin:18px 0 9px; font-weight:700;
+                 padding-left:10px; border-left:2px solid rgba(70,200,230,.7); }
+  .group-title::after { content:""; flex:1; height:1px;
+                 background:linear-gradient(90deg,rgba(70,200,230,.35),transparent 70%); }
   .group-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px; }
-  .group.caution-zone { border:1px solid rgba(224,150,110,.28);
-    background:linear-gradient(180deg,rgba(50,30,20,.35),rgba(24,16,12,.35));
+  .group.caution-zone { position:relative; border:1px solid rgba(224,150,110,.32);
+    background:linear-gradient(180deg,rgba(66,40,24,.45),rgba(24,16,12,.88) 45%);
+    box-shadow:inset 0 1px 0 rgba(255,205,170,.08), 0 14px 34px rgba(0,0,0,.4);
     padding:0 12px 12px; margin-top:18px; border-radius:14px; }
+  .group.caution-zone::before, .group.caution-zone::after { content:""; position:absolute;
+    width:16px; height:16px; pointer-events:none;
+    border-color:rgba(240,168,110,.55); border-style:solid; }
+  .group.caution-zone::before { top:-1px; left:-1px; border-width:2px 0 0 2px; border-radius:14px 0 0 0; }
+  .group.caution-zone::after { bottom:-1px; right:-1px; border-width:0 2px 2px 0; border-radius:0 0 14px 0; }
+  .caution-zone .group-title::after { background:linear-gradient(90deg,rgba(240,168,110,.4),transparent 70%); }
   .caution-zone .group-title { color:#dcb298; margin-top:12px; border-left-color:rgba(240,168,110,.6); }
   button { font:inherit; color:inherit; touch-action:none; }
   .btn { position:relative; overflow:hidden;
-         background:linear-gradient(160deg,#1b2938 0%,#111c29 48%,#0c141f 100%);
-         border:1px solid rgba(110,168,198,.18); border-radius:14px;
-         box-shadow:inset 0 1px 0 rgba(255,255,255,.05), 0 8px 18px rgba(0,0,0,.35);
+         background:linear-gradient(165deg,#1d2f42 0%,#111c29 52%,#0a141f 100%);
+         border:1.5px solid rgba(110,168,198,.26); border-radius:14px;
+         box-shadow:inset 0 1px 0 rgba(160,220,255,.09), 0 8px 18px rgba(0,0,0,.38);
          min-height:118px; display:flex; flex-direction:column; align-items:center;
          justify-content:center; gap:3px; padding:10px 6px; cursor:pointer;
          text-align:center;
@@ -64,9 +89,9 @@
   .btn::before { content:""; position:absolute; top:0; left:16%; right:16%; height:2px;
                  border-radius:0 0 3px 3px;
                  background:linear-gradient(90deg,transparent,rgba(70,200,230,.55),transparent); }
-  .btn .lbl { font-size:17px; font-weight:600; letter-spacing:.3px; line-height:1.25;
+  .btn .lbl { font-size:18px; font-weight:800; letter-spacing:.3px; line-height:1.25;
               word-break:keep-all; color:#eaf2f9; text-shadow:0 1px 3px rgba(0,0,0,.45); }
-  .btn .mode { font-size:10px; color:var(--dim); }
+  .btn .mode { font-size:10px; letter-spacing:1.5px; color:var(--dim); }
   .btn .key { font-family:ui-monospace,'SF Mono',Menlo,Consolas,monospace;
               font-size:10px; color:var(--accent-2); letter-spacing:1px; margin-top:6px;
               padding:3px 10px; border-radius:999px; max-width:calc(100% - 4px);
@@ -78,6 +103,29 @@
                     inset 0 1px 0 rgba(255,255,255,.06);
          transform:translateY(1px); }
   .btn.active::before { background:linear-gradient(90deg,transparent,rgba(140,235,255,.95),transparent); }
+  /* 눌림 2중 신호: 채움 그라디언트 + LED 점 + 테두리 글로우.
+     LED는 입력 접수 표시일 뿐 게임 상태가 아니다. */
+  .btn.active { background:linear-gradient(165deg,#1a5a86 0%,#123c5c 58%,#0d2c46 100%); }
+  .btn.caution.active { background:linear-gradient(165deg,#6b4526 0%,#4a2e1a 58%,#33200f 100%); }
+  .btn .led { position:absolute; top:9px; right:10px; width:8px; height:8px; border-radius:50%;
+              background:#1b3448; box-shadow:inset 0 1px 2px rgba(0,0,0,.7); pointer-events:none; }
+  .btn.active .led { background:#7fe6ff;
+              box-shadow:0 0 9px rgba(110,225,255,.95), 0 0 3px rgba(110,225,255,.9); }
+  .btn.caution.active .led { background:#ffc795;
+              box-shadow:0 0 9px rgba(240,168,110,.95), 0 0 3px rgba(240,168,110,.9); }
+  .btn.disabled .led { background:#16222e; }
+  /* 아이콘 이중 부호화: 라벨보다 약하게, 항상 한글 라벨 병기.
+     압축 영역(공통·전력·ship-fit)에서는 숨겨 라벨 공간을 지킨다. */
+  .btn .ico { display:block; width:22px; height:22px; color:#5d93b4; pointer-events:none;
+              transition:color .12s, filter .12s; }
+  .btn .ico svg { width:100%; height:100%; fill:none; stroke:currentColor;
+                  stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
+  .btn.active .ico { color:#bdeaff; filter:drop-shadow(0 0 5px rgba(120,220,255,.8)); }
+  .btn.caution .ico { color:#a97e5f; }
+  .btn.caution.active .ico { color:#ffd9b8; filter:drop-shadow(0 0 5px rgba(240,168,110,.8)); }
+  .btn.disabled .ico { color:#44586a; }
+  #common .ico, #powerControls .ico { display:none; }
+  #common .led, #powerControls .led { top:6px; right:7px; width:7px; height:7px; }
   .btn:disabled { cursor:not-allowed; }
   .btn.disabled { opacity:.5; box-shadow:inset 0 1px 0 rgba(255,255,255,.03), 0 4px 10px rgba(0,0,0,.3); }
   .btn.disabled::before { display:none; }
@@ -117,23 +165,25 @@
   #pairMsg { font-size:12px; color:#ff6b6b; min-height:16px; }
   @media (min-width:521px) and (max-height:800px) {
     .btn { min-height:92px; }
+    .btn .ico { width:17px; height:17px; }
     #common .btn { min-height:52px; }
     #deckStatus { padding:6px 10px; margin:6px 14px; }
     #pageHeading { padding-top:6px; }
     .group-title { margin-top:12px; }
   }
   #powerTop { position:sticky; top:0; z-index:3;
-    background:linear-gradient(180deg,#0f1e2c 0%,#0b1622 100%);
-    border-bottom:1px solid rgba(70,200,230,.28);
-    padding:12px 14px 14px; box-shadow:0 10px 26px rgba(0,0,0,.55); }
+    background:linear-gradient(180deg,rgba(26,50,72,.72),rgba(11,22,34,.96) 55%);
+    border-bottom:1px solid rgba(70,200,230,.35);
+    padding:12px 14px 14px;
+    box-shadow:inset 0 1px 0 rgba(160,220,255,.10), 0 10px 26px rgba(0,0,0,.55); }
   .power-heading { display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:10px; }
-  .power-heading h2 { margin:0; font-size:15px; letter-spacing:2px; font-weight:700;
+  .power-heading h2 { margin:0; font-size:15px; letter-spacing:3px; font-weight:800;
                       color:#b4e5ec; text-shadow:0 0 12px rgba(70,200,230,.35); }
   #powerHint { font-size:11px; color:var(--dim); }
   #powerControls { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)) 0.8fr; gap:8px; }
   #powerControls .btn { min-height:60px; border-radius:12px;
     background:linear-gradient(160deg,#14293a 0%,#0f1d2c 55%,#0b1521 100%); }
-  #powerControls .lbl { font-size:15px; }
+  #powerControls .lbl { font-size:16px; }
   #powerControls [data-id="weapons-increase"] { grid-area:1 / 1; }
   #powerControls [data-id="engine-increase"] { grid-area:1 / 2; }
   #powerControls [data-id="shields-increase"] { grid-area:1 / 3; }
@@ -154,12 +204,13 @@
     #common .key { font-size:8px; letter-spacing:.4px; padding:2px 6px; }
     .tab { font-size:12px; padding:10px 2px; }
     #pageHeading { align-items:flex-start; } #pageCount { padding-top:4px; }
-    .btn { min-height:100px; } .btn .lbl { font-size:14px; }
+    .btn { min-height:100px; } .btn .lbl { font-size:15px; }
+    .btn .ico { width:18px; height:18px; }
   }
   #keyDialog { width:min(850px,calc(100vw - 24px)); max-height:90dvh; padding:0;
-    color:var(--fg); background:linear-gradient(180deg,#101c29,#0c141d);
-    border:1px solid rgba(90,160,190,.30); border-radius:16px;
-    box-shadow:0 24px 60px rgba(0,0,0,.6); }
+    color:var(--fg); background:linear-gradient(180deg,rgba(28,52,74,.92),rgba(12,20,29,.98) 40%);
+    border:1px solid rgba(90,160,190,.38); border-radius:16px;
+    box-shadow:inset 0 1px 0 rgba(160,220,255,.10), 0 24px 60px rgba(0,0,0,.6); }
   /* Deck input buttons disable gestures, but settings are a native scroll UI. */
   #keyDialog { overflow-y:auto; touch-action:pan-y; -webkit-overflow-scrolling:touch; }
   #keyDialog button { touch-action:pan-y; }
@@ -213,7 +264,7 @@
   /* 레이디얼 휠 */
   #wheelPanel { max-width:700px; margin:0 auto; }
   .wb.power-side .wseg { stroke:rgba(240,168,110,.55); fill:url(#powerGrad); }
-  .wheel-rim { fill:#0b1520; stroke:#344b5b; stroke-width:3; filter:drop-shadow(0 5px 3px #000); }
+  .wheel-rim { fill:#0b1520; stroke:#40657c; stroke-width:3; filter:drop-shadow(0 5px 3px #000) drop-shadow(0 0 18px rgba(70,200,230,.14)); }
   .bevel { fill:none; stroke:rgba(169,220,239,.23); stroke-width:.8; pointer-events:none; }
   .side-depth { fill:#070c12; stroke:#060a10; stroke-width:2; pointer-events:none; }
   .wb.power-side .bevel { stroke:rgba(255,211,163,.36); }
@@ -240,7 +291,7 @@
   .wb.off { cursor:not-allowed; }
   .wb.off .wseg, .wb.off .wcenter { fill:rgba(20,30,42,.45); stroke:rgba(110,168,198,.14); filter:none; }
   .wb.off .wtxt { fill:#5b6b7a; } .wb.off .wsub { fill:#5b6b7a; } .wb.off .wkey { fill:#7d8b98; }
-  .wtxt { fill:#eaf2f9; font-weight:600; text-anchor:middle; pointer-events:none; }
+  .wtxt { fill:#f2f9fd; font-weight:700; text-anchor:middle; pointer-events:none; }
   .wsub { fill:#dcb298; font-weight:600; text-anchor:middle; pointer-events:none; }
   .wkey { fill:var(--accent-2); font-family:ui-monospace,'SF Mono',Menlo,Consolas,monospace;
     text-anchor:middle; letter-spacing:1px; pointer-events:none; }
@@ -248,7 +299,10 @@
   .wctext { fill:#eafcff; font-weight:800; text-anchor:middle; letter-spacing:2px; pointer-events:none;
     text-shadow:0 0 16px rgba(70,200,230,.8); }
   body.mining-running { padding-bottom:200px; }
-  #miningBar { display:none; position:sticky; bottom:0; z-index:7; padding:12px; background:#10232d; border:1px solid #326171; border-radius:12px; gap:10px; align-items:center; flex-wrap:wrap; }
+  #miningBar { display:none; position:sticky; bottom:0; z-index:7; padding:12px;
+    background:linear-gradient(180deg,rgba(26,56,66,.85),rgba(13,30,38,.96) 55%);
+    border:1px solid rgba(90,200,170,.4); border-radius:12px; gap:10px; align-items:center; flex-wrap:wrap;
+    box-shadow:inset 0 1px 0 rgba(170,255,230,.10), inset 3px 0 0 rgba(89,217,140,.6), 0 12px 30px rgba(0,0,0,.5); }
   #miningBar.show { display:flex; } #miningBar.running { position:fixed; left:10px; right:10px; bottom:10px; }
   #miningBar select, #miningBar input { width:auto; max-width:150px; background:#0b1721; color:#eaf2f9; padding:6px; border:1px solid #467080; border-radius:5px; }
   #miningStop { margin-left:auto; padding:9px 16px; background:#633d23; border:1px solid #b98556; border-radius:20px; }
@@ -256,7 +310,9 @@
   .mining-on .scan-lamp { fill:#74f5b1; stroke:#c5ffdf; filter:drop-shadow(0 0 6px #58e09a); }
   .mining-on .wcenter { stroke:#74f5b1; }
   #seqBar { position:fixed; bottom:10px; left:0; right:0; z-index:8; box-shadow:0 0 30px #000; display:none; align-items:center; gap:10px; margin:8px 14px 0; padding:10px 14px;
-    border:1px solid rgba(240,168,110,.4); background:linear-gradient(180deg,#241a12,#1b1512);
+    border:1px solid rgba(240,168,110,.45);
+    background:linear-gradient(180deg,rgba(62,40,22,.85),rgba(27,21,18,.96) 55%);
+    box-shadow:inset 0 1px 0 rgba(255,205,170,.10), inset 3px 0 0 rgba(240,168,110,.7), 0 12px 30px rgba(0,0,0,.5);
     border-radius:12px; font-size:13px; color:#f3cdb2; }
   #seqBar.show { display:flex; }
   #seqCancel { margin-left:auto; padding:9px 20px; border-radius:999px; cursor:pointer;
@@ -308,7 +364,7 @@
   .ship-fit #powerControls .lbl { font-size:12px; }
   .ship-fit #powerControls .key { margin-top:1px; padding:1px 6px; font-size:9px; }
   .ship-fit #powerControls [data-id="power-reset"] { grid-area:1 / 4 / 3 / 5; }
-  .ship-fit #deckStatus { grid-area:status; margin:0 12px; padding:2px 7px; border-radius:5px;
+  .ship-fit #deckStatus { grid-area:status; margin:0 12px; padding:2px 7px 2px 12px; border-radius:5px;
     white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-size:10px; line-height:18px; }
   .ship-fit #common { grid-area:common; padding:4px 12px; gap:5px; }
   .ship-fit #common .btn { min-height:44px; padding:3px; gap:1px; border-radius:9px; }
@@ -342,6 +398,9 @@
     .ship-fit #powerControls .key { font-size:8px; padding:1px 3px; letter-spacing:.2px; }
     .ship-fit #powerControls { grid-template-columns:repeat(3,minmax(0,1fr)) .7fr; }
     .ship-fit #powerControls [data-id="power-reset"] .lbl { max-width:3em; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .btn, .btn::after, .tab, .wfill { transition:none !important; }
   }
   @media(orientation:landscape) and (max-height:600px) {
     body.ship-fit { grid-template-columns:minmax(270px,38%) minmax(0,1fr);
@@ -556,13 +615,89 @@ function render() {
   });
 }
 
+/* 아이콘 이중 부호화: 형태 단서는 보조일 뿐, 항상 한글 라벨과 병기한다.
+   압축 영역(공통·전력)에서는 CSS로 숨겨 라벨 공간을 지킨다. */
+const BTN_ICONS = {
+  landing:'<path d="M12 3v10M7 9l5 5 5-5M4 20h16"/>',
+  gear:'<circle cx="12" cy="15" r="5"/><path d="M12 3v7M8 21h8"/>',
+  vtol:'<path d="M5 20l7-7 7 7M5 14l7-7 7 7"/>',
+  lights:'<path d="M9 18h6M10 21h4M12 3a6 6 0 0 1 4 10c-.7.6-1 1.2-1 2H9c0-.8-.3-1.4-1-2a6 6 0 0 1 4-10z"/>',
+  power:'<path d="M12 3v8M6.3 6.5a8 8 0 1 0 11.4 0"/>',
+  engine:'<path d="M4 10h9l7-4v12l-7-4H4zM8 14v6"/>',
+  shield:'<path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z"/>',
+  weapons:'<circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.4"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/>',
+  scan:'<path d="M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M4 12h16"/>',
+  doors:'<path d="M6 21V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v17M4 21h16"/><circle cx="15" cy="12" r="1.2"/>',
+  lock:'<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+  mobiglas:'<rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 18h2"/>',
+  mining:'<path d="M14 4l6 6M12 6l6 6-8 8H4v-6zM4 20l3-3"/>',
+  flight:'<path d="M3 12l18-7-6 16-3-6zM12 15l9-10"/>',
+  laser:'<path d="M12 2v6M12 16v6M2 12h6M16 12h6"/><circle cx="12" cy="12" r="2.6"/>',
+  chat:'<path d="M4 5h16v11H9l-5 4z"/>',
+  cursor:'<path d="M6 3l13 9-7 1.5L9 20z"/>',
+  exit:'<path d="M9 4H5a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h4M16 8l4 4-4 4M20 12H10"/>',
+  interact:'<circle cx="12" cy="12" r="3"/><path d="M12 3v4M12 17v4M3 12h4M17 12h4"/>',
+  inventory:'<path d="M4 8l8-4 8 4v8l-8 4-8-4zM4 8l8 4 8-4M12 12v8"/>',
+  module:'<rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/>',
+  night:'<path d="M20 14A8.5 8.5 0 1 1 10 4a7 7 0 0 0 10 10z"/>',
+  ready:'<path d="M5 13l4 4L19 7"/>',
+  starmap:'<circle cx="6" cy="6" r="2"/><circle cx="18" cy="9" r="2"/><circle cx="10" cy="18" r="2"/><path d="M8 7l8 1M7 8l2 8M16 11l-4 5"/>',
+  escape:'<path d="M9 5H5v14h4M15 8l-4 4 4 4M11 12h9"/>',
+  plus:'<path d="M12 5v14M5 12h14"/>',
+  minus:'<path d="M5 12h14"/>',
+  reset:'<path d="M4 10a8 8 0 1 1 2 6M4 16v-6h6"/>',
+  launch:'<path d="M12 2c3 2.5 4.5 6 4.5 10l-4.5 4-4.5-4C7.5 8 9 4.5 12 2z"/><circle cx="12" cy="9" r="1.8"/><path d="M7.5 14L5 19l3.5-1M16.5 14L19 19l-3.5-1M12 16v5"/>'
+};
+function iconFor(b) {
+  const id = String(b.id || '');
+  const label = String(b.label || '');
+  let name = null;
+  if (/launch/.test(id)) name = 'launch';
+  else if (/landing|atc|dock/.test(id)) name = 'landing';
+  else if (id === 'gear') name = 'gear';
+  else if (id === 'vtol') name = 'vtol';
+  else if (/light|flashlight/.test(id)) name = 'lights';
+  else if (/doorlocks/.test(id)) name = 'lock';
+  else if (/doors/.test(id)) name = 'doors';
+  else if (/shields/.test(id)) name = 'shield';
+  else if (/weapons/.test(id)) name = 'weapons';
+  else if (/engine/.test(id)) name = 'engine';
+  else if (/power-reset|reset/.test(id)) name = 'reset';
+  else if (/power/.test(id)) name = 'power';
+  else if (/scan|ping/.test(id)) name = 'scan';
+  else if (/mining-mode/.test(id)) name = 'mining';
+  else if (/flight-mode/.test(id)) name = 'flight';
+  else if (/laser/.test(id)) name = 'laser';
+  else if (id === 'mobiglas') name = 'mobiglas';
+  else if (id === 'chat') name = 'chat';
+  else if (id === 'cursor') name = 'cursor';
+  else if (id === 'exit-seat') name = 'exit';
+  else if (id === 'interact') name = 'interact';
+  else if (id === 'inventory') name = 'inventory';
+  else if (/^module/.test(id)) name = 'module';
+  else if (id === 'night-vision') name = 'night';
+  else if (id === 'ready') name = 'ready';
+  else if (id === 'starmap') name = 'starmap';
+  else if (id === 'escape') name = 'escape';
+  else if (/increase|-up$/.test(id) || /\+$/.test(label.trim())) name = 'plus';
+  else if (/decrease|-down$/.test(id) || /[\-−]$/.test(label.trim())) name = 'minus';
+  if (!name || !BTN_ICONS[name]) return null;
+  const ico = document.createElement('span');
+  ico.className = 'ico'; ico.setAttribute('aria-hidden', 'true');
+  ico.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true">' + BTN_ICONS[name] + '</svg>';
+  return ico;
+}
+
 function makeButton(b) {
   const el = document.createElement('button');
   el.type = 'button'; el.dataset.id = b.id || '';
   el.className = 'btn' + (b.caution ? ' caution' : '') + (b.prominent ? ' prominent' : '');
+  const led = document.createElement('span');
+  led.className = 'led'; led.setAttribute('aria-hidden', 'true');
   const label = document.createElement('span'); label.className = 'lbl'; label.textContent = b.label;
   const key = document.createElement('span'); key.className = 'key';
-  el.append(label, key);
+  const ico = iconFor(b);
+  if (ico) el.append(led, ico, label, key); else el.append(led, label, key);
   if (b.unbound || !b.keys) {
     el.classList.add('disabled'); el.disabled = true;
     key.textContent = b.disabled_reason || b.blocked_reason || '키 지정 필요';

@@ -60,6 +60,10 @@ DEFAULTS = {
     "hold_timeout_ms": 5000,      # 홀드 무응답 자동 해제 (stuck 키 방지)
     "tap_ms": 60,                 # 탭 1회의 키 눌림 길이
     "actionmaps_path": "",        # 사용자가 고른 SC 프로필/내보내기 XML (빈 값=키 지정 필요)
+    "telemetry_enabled": True,    # 게임 텔레메트리 상태 변화 로깅 (telemetry_log.jsonl)
+    "telemetry_passphrase": "",   # 게임 Comms 설정의 Game Telemetry passphrase
+    "telemetry_host": "127.0.0.1",
+    "telemetry_port": 2942,
 }
 
 
@@ -2976,6 +2980,14 @@ def main():
         except OSError:
             pass
     threading.Thread(target=hold_reaper, args=(cfg,), daemon=True).start()
+    # 텔레메트리 로깅 (선택 기능): 실패해도 앱 동작에 영향 없음.
+    # config.json 을 고치면 passphrase 가 재시작 없이 반영된다.
+    try:
+        import telemetry_log
+        telemetry_log.start_telemetry_logging(cfg, EXE_DIR,
+                                              config_reloader=load_config)
+    except Exception as e:
+        print(f"[telemetry] 로거 없음/시작 실패 (앱은 정상 동작): {e}")
     state = ScanState(load_data("signatures.json"),
                       load_data("minerals.json")["minerals"],
                       load_data("equipment.json"),
