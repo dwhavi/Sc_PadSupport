@@ -25,7 +25,9 @@ jobs:
         run: |
           pyinstaller --noconfirm --onefile --noconsole --name Sc_PadSupport `
             --collect-all rapidocr_onnxruntime --collect-all onnxruntime `
-            --collect-all customtkinter `
+            --collect-all customtkinter --collect-all grpc `
+            --hidden-import telemetry_log --hidden-import api_pb2 `
+            --hidden-import api_pb2_grpc --hidden-import types_pb2 `
             --add-data "signatures.json;." --add-data "minerals.json;." `
             `
             --add-data "equipment.json;." --add-data "config.json;." `
@@ -42,9 +44,24 @@ jobs:
             $l = Invoke-WebRequest http://localhost:8377/api/layout -UseBasicParsing
             if ($l.StatusCode -ne 200) { throw "layout returned $($l.StatusCode)" }
             Write-Host "smoke OK, deck $($r.StatusCode), layout $($l.StatusCode)"
+            # Telemetry logger must start inside the frozen exe (grpc + proto
+            # bundled) and write its log next to the exe, not the temp dir.
+            $log = ".\dist\telemetry_log.jsonl"
+            if (-not (Test-Path $log)) { throw "telemetry_log.jsonl not created next to exe" }
+            $logText = Get-Content $log -Raw
+            if ($logText -match '"type": "unavailable"') { throw "telemetry deps missing in exe: $logText" }
+            if ($logText -notmatch '"type": "start"') { throw "telemetry logger did not start: $logText" }
+            Write-Host "telemetry smoke OK"
+            Write-Host $logText
           } finally {
             Get-Process Sc_PadSupport -ErrorAction SilentlyContinue | Stop-Process -Force
           }
+
+      - name: Upload exe artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Sc_PadSupport-exe
+          path: dist/Sc_PadSupport.exe
 
       - name: Publish release
         uses: softprops/action-gh-release@v2
