@@ -115,6 +115,8 @@ def extract_state(frame, types=None):
     shields = _get(vstate, "shields")
     ann = _get(vstate, "annunciators")
     quantum = _get(vstate, "quantum_travel")
+    instruments = _get(flight, "instruments")
+    boost = _get(instruments, "boost")
     weapons_frame = _get(frame, "weapons")
     game = _get(frame, "game")
 
@@ -183,6 +185,16 @@ def extract_state(frame, types=None):
         "hull_health": _round(_get(vstate, "health")),
         "quantum_state": _enum_name(enum("QuantumTravelState"),
                                     _get(quantum, "state")),
+        "quantum_destination": _get(quantum, "destination") or None,
+        "quantum_eta_s": _round(_get(quantum, "eta_seconds")),
+        # instruments: proto 필드 존재 확인됨. 값 스케일(연료 비율 등)은
+        # 실게임 로그로 검증 전이라 표시 쪽에서 방어적으로 해석한다.
+        "speed": _round(_get(instruments, "speed")),
+        "hydrogen_fuel": _round(_get(instruments, "hydrogen_fuel")),
+        "quantum_fuel": _round(_get(instruments, "quantum_fuel")),
+        "radar_altitude": _round(_get(instruments, "radar_altitude")),
+        "boost_reserves": _round(_get(boost, "reserves")),
+        "boost_engaged": _get(boost, "engaged"),
         "weapon_preset_index": _get(weapons_frame, "preset_index"),
         "weapon_preset_name": _get(weapons_frame, "preset_name") or None,
         "weapons": weapons,
@@ -241,15 +253,23 @@ def frame_structure(frame, _depth=0):
     return type(frame).__name__
 
 
+# 로그 기록 임계값 (이 미만 변화는 기록하지 않음). 표시용 상태 서비스는
+# 원본 값을 그대로 받으므로 게이지 부드러움과 무관하다.
+LOG_DELTAS = {"shield_level": SHIELD_DELTA, "speed": 5.0,
+              "hydrogen_fuel": 0.01, "quantum_fuel": 0.01,
+              "radar_altitude": 10.0, "boost_reserves": 0.05,
+              "quantum_eta_s": 5.0}
+
+
 def diff_state(prev, cur):
-    """이전 상태와 비교해 바뀐 키만 반환. 실드는 SHIELD_DELTA 이상일 때만."""
+    """이전 상태와 비교해 바뀐 키만 반환. 수치 필드는 임계값 이상일 때만."""
     if prev is None:
         return dict(cur)
     changed = {}
     for key, value in cur.items():
         old = prev.get(key)
-        if key == "shield_level":
-            if _shield_changed(old, value):
+        if key in LOG_DELTAS:
+            if _shield_changed(old, value, LOG_DELTAS[key]):
                 changed[key] = value
         elif key == "shield_faces":
             if _faces_changed(old, value):
@@ -259,12 +279,12 @@ def diff_state(prev, cur):
     return changed
 
 
-def _shield_changed(old, new):
+def _shield_changed(old, new, delta=SHIELD_DELTA):
     if (old is None) != (new is None):
         return True
     if old is None:
         return False
-    return abs(new - old) >= SHIELD_DELTA
+    return abs(new - old) >= delta
 
 
 def _faces_changed(old, new):
@@ -281,11 +301,14 @@ def _faces_changed(old, new):
 class TelemetryLogger:
     """백그라운드 스레드에서 텔레메트리를 받아 변화만 JSONL 로 남긴다."""
 
-    def __init__(self, cfg, log_dir, config_reloader=None):
+    def __init__(self, cfg, log_dir, config_reloader=None,
+                 on_state=None, on_connection=None):
         self.cfg = telemetry_config(cfg)
         self.log_dir = log_dir
         self.log_path = os.path.join(log_dir, LOG_NAME)
         self.config_reloader = config_reloader  # () -> cfg dict (passphrase 재읽기)
+        self.on_state = on_state            # (state dict) 표시용 상태 서비스
+        self.on_connection = on_connection  # (bool) 연결 상태 알림
         self._lock = threading.Lock()
         self._stop = threading.Event()
         self._thread = None
@@ -299,7 +322,11 @@ class TelemetryLogger:
                 if (os.path.exists(self.log_path)
                         and os.path.getsize(self.log_path) > MAX_LOG_BYTES):
                     os.replace(self.log_path, self.log_path + ".1")
-                line = dict(time=time.strftime("%Y-%m-%dT%H:%M:%S"), **record)
+                now = time.time()
+                stamp = time.strftime("%Y-%m-%dT%H:%M:%S",
+                                      time.localtime(now))
+                stamp += f".{int(now % 1 * 1000):03d}"
+                line = dict(time=stamp, **record)
                 with open(self.log_path, "a", encoding="utf-8") as f:
                     f.write(json.dumps(line, ensure_ascii=False) + "\n")
         except OSError:
@@ -344,8 +371,22 @@ class TelemetryLogger:
         except Exception:
             return
         # passphrase/host/port 변경만 반영 (enabled 토글은 재시작 필요)
-        for key in ("passphrase", "host", "port"):
+        changed = [key for key in ("passphrase", "host", "port")
+                   if self.cfg[key] != fresh[key]]
+        for key in changed:
             self.cfg[key] = fresh[key]
+        if changed:
+            # 어떤 키가 바뀌었는지만 기록 (passphrase 값 자체는 절대 기록 금지)
+            self.write({"type": "config_changed", "keys": changed,
+                        "passphrase_set": bool(self.cfg["passphrase"])})
+
+    def _notify_connection(self, connected):
+        self._connected = connected
+        if self.on_connection is not None:
+            try:
+                self.on_connection(connected)
+            except Exception:
+                pass
 
     def _run(self):
         import grpc
@@ -358,6 +399,11 @@ class TelemetryLogger:
                     "passphrase_set": bool(self.cfg["passphrase"])})
         retry = RETRY_MIN_S
         warned_no_passphrase = False
+        # 접속 전 반복 실패는 첫 줄만 남기고 접속 시 요약한다
+        # (실게임 로그에서 disconnected 89줄이 전부 접속 전 재시도였음).
+        fail_count = 0
+        fail_codes = {}
+        last_fail_code = object()
         while not self._stop.is_set():
             self._refresh_config()
             if not self.cfg["passphrase"] and not warned_no_passphrase:
@@ -379,8 +425,13 @@ class TelemetryLogger:
             try:
                 stub = api_pb2_grpc.GameTelemetryServiceStub(channel)
                 self._log_actions(stub, api_pb2, metadata)
-                self._connected = True
-                self.write({"type": "connected", "target": target})
+                self._notify_connection(True)
+                self.write({"type": "connected", "target": target,
+                            "failures_before_connect": fail_count,
+                            "failure_codes": fail_codes})
+                fail_count = 0
+                fail_codes = {}
+                last_fail_code = object()
                 print("[telemetry] 게임에 연결됨")
                 retry = RETRY_MIN_S
                 self._stream(stub, api_pb2, types_pb2, metadata)
@@ -398,15 +449,22 @@ class TelemetryLogger:
                     details = e.details() if hasattr(e, "details") else str(e)
                 except Exception:
                     details = str(e)
-                self.write({"type": "disconnected", "target": target,
-                            "code": code_name, "details": details[:300]})
+                fail_count += 1
+                fail_codes[code_name or "UNKNOWN"] = \
+                    fail_codes.get(code_name or "UNKNOWN", 0) + 1
+                if code_name != last_fail_code:
+                    last_fail_code = code_name
+                    self.write({"type": "disconnected", "target": target,
+                                "code": code_name,
+                                "details": details[:300],
+                                "note": "같은 코드 반복 실패는 접속 시 요약"})
                 if code_name == "UNAUTHENTICATED":
                     # 잘못된 passphrase 반복 시 RESOURCE_EXHAUSTED 가 걸리므로 길게 쉰다
                     retry = RETRY_MAX_S
                     print("[telemetry] 인증 실패: passphrase 를 확인하세요. "
                           "config.json 을 고치면 자동 재시도합니다.")
             finally:
-                self._connected = False
+                self._notify_connection(False)
                 try:
                     channel.close()
                 except Exception:
@@ -429,6 +487,7 @@ class TelemetryLogger:
     def _stream(self, stub, api_pb2, types_pb2, metadata):
         prev = None
         first = True
+        first_vehicle = True
         last_heartbeat = time.monotonic()
         stream = stub.TelemetryStream(
             api_pb2.TelemetryStreamRequest(), metadata=metadata)
@@ -436,18 +495,32 @@ class TelemetryLogger:
             if self._stop.is_set():
                 break
             self._frames += 1
+            sequence = _get(_get(frame, "header"), "sequence")
             if first:
                 first = False
-                self.write({"type": "first_frame",
+                self.write({"type": "first_frame", "sequence": sequence,
                             "structure": frame_structure(frame)})
             for event in extract_events(frame, types_pb2):
-                self.write({"type": "event", "event": event})
+                self.write({"type": "event", "event": event,
+                            "sequence": sequence})
             cur = extract_state(frame, types_pb2)
+            if first_vehicle and cur.get("vehicle_class_name"):
+                first_vehicle = False
+                self.write({"type": "first_vehicle_frame",
+                            "sequence": sequence,
+                            "vehicle_class_name":
+                                cur.get("vehicle_class_name"),
+                            "structure": frame_structure(frame)})
+            if self.on_state is not None:
+                try:
+                    self.on_state(cur)
+                except Exception:
+                    pass  # 표시 서비스 오류가 로깅을 막으면 안 된다
             changed = diff_state(prev, cur)
             if changed:
-                self.write({"type": "state", "changed": changed})
-                # 실드는 임계값 미만 변화로 기준점이 밀리지 않게
-                # 기록된 값만 prev 에 반영한다
+                self.write({"type": "state", "sequence": sequence,
+                            "changed": changed})
+                # 임계값 미만 변화로 기준점이 밀리지 않게 기록된 값만 반영
                 if prev is None:
                     prev = cur
                 else:
@@ -460,12 +533,14 @@ class TelemetryLogger:
                 self.write({"type": "heartbeat", "frames": self._frames,
                             "connected": self._connected})
 
-
-def start_telemetry_logging(cfg, log_dir, config_reloader=None):
+def start_telemetry_logging(cfg, log_dir, config_reloader=None,
+                            on_state=None, on_connection=None):
     """앱 시작점에서 부르는 진입점. 어떤 경우에도 예외를 밖으로 던지지 않는다."""
     try:
         logger = TelemetryLogger(cfg, log_dir,
-                                 config_reloader=config_reloader)
+                                 config_reloader=config_reloader,
+                                 on_state=on_state,
+                                 on_connection=on_connection)
         logger.start()
         return logger
     except Exception as e:

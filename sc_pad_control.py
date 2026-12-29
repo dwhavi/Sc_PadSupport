@@ -1507,7 +1507,7 @@ def hold_reaper(cfg):
                         pass
 
 
-def create_app(state, cfg):
+def create_app(state, cfg, telemetry=None):
     """FastAPI 앱 — 태블릿 컨트롤 덱 전용.
 
     태블릿은 입력만 전송하고, 채광 결과는 PC 오버레이에만 표시한다.
@@ -1515,7 +1515,8 @@ def create_app(state, cfg):
     홀드 자동 해제(hold_reaper), release는 항상 통과.
     """
     from fastapi import FastAPI, Request
-    from fastapi.responses import HTMLResponse, JSONResponse
+    from fastapi.responses import (FileResponse, HTMLResponse,
+                                   JSONResponse)
     from pydantic import BaseModel, StrictInt
 
     class InputRequest(BaseModel):
@@ -1544,6 +1545,13 @@ def create_app(state, cfg):
         instability: float | None = None
         mass: float | None = None
 
+    if telemetry is None:
+        try:
+            import telemetry_state
+            telemetry = telemetry_state.TelemetryStateService(
+                telemetry_state.load_resolver(BUNDLE_DIR))
+        except Exception:
+            telemetry = None
     app = FastAPI(title="SC 도우미 (Sc_PadSupport) — Tablet Control Deck", docs_url=None, redoc_url=None)
     pair_fails = {}
     pair_block = {}
@@ -1579,6 +1587,40 @@ def create_app(state, cfg):
     def auth_status(request: Request):
         deny = _check_pair(request)
         return deny if deny is not None else {"ok": True}
+
+    @app.get("/api/telemetry")
+    def telemetry_snapshot(request: Request):
+        """태블릿 표시용 최신 텔레메트리 스냅샷 (표시 전용, passphrase 없음)."""
+        deny = _check_pair(request)
+        if deny is not None:
+            return deny
+        if telemetry is None:
+            return {"ok": True, "connected": False, "version": 0,
+                    "updated_at": None, "state": {}}
+        return telemetry.snapshot()
+
+    @app.get("/api/ship-image/{slug}")
+    def ship_image(slug: str, request: Request):
+        """함선 탑뷰 이미지. slug 는 매핑표에 있는 것만 허용 (경로 탈출 방지)."""
+        deny = _check_pair(request)
+        if deny is not None:
+            return deny
+        if not re.fullmatch(r"[a-z0-9][a-z0-9-]*", slug or ""):
+            return JSONResponse({"ok": False, "msg": "bad slug"},
+                                status_code=400)
+        resolver = getattr(telemetry, "resolver", None)
+        if resolver is not None and resolver.slugs \
+                and slug not in resolver.slugs:
+            return JSONResponse({"ok": False, "msg": "unknown ship"},
+                                status_code=404)
+        for ext, media in (("webp", "image/webp"), ("png", "image/png")):
+            path = os.path.join(BUNDLE_DIR, "ships", f"{slug}-top.{ext}")
+            if os.path.isfile(path):
+                return FileResponse(path, media_type=media,
+                                    headers={"Cache-Control":
+                                             "private, max-age=86400"})
+        return JSONResponse({"ok": False, "msg": "image not bundled"},
+                            status_code=404)
 
     @app.get("/", response_class=HTMLResponse)
     def index():
@@ -2980,12 +3022,26 @@ def main():
         except OSError:
             pass
     threading.Thread(target=hold_reaper, args=(cfg,), daemon=True).start()
-    # 텔레메트리 로깅 (선택 기능): 실패해도 앱 동작에 영향 없음.
-    # config.json 을 고치면 passphrase 가 재시작 없이 반영된다.
+    # 텔레메트리 (선택 기능): 로그 + 태블릿 표시용 최신 상태.
+    # 실패해도 앱 동작에 영향 없음. config.json 을 고치면 passphrase 가
+    # 재시작 없이 반영된다. passphrase 는 PC 밖으로 나가지 않는다.
+    telemetry_service = None
     try:
         import telemetry_log
-        telemetry_log.start_telemetry_logging(cfg, EXE_DIR,
-                                              config_reloader=load_config)
+        import telemetry_state
+        telemetry_service = telemetry_state.TelemetryStateService(
+            telemetry_state.load_resolver(BUNDLE_DIR))
+        logger = telemetry_log.start_telemetry_logging(
+            cfg, EXE_DIR, config_reloader=load_config,
+            on_state=telemetry_service.update,
+            on_connection=telemetry_service.set_connected)
+        if logger is not None:
+            telemetry_service.on_unknown_ship = (
+                lambda class_name, vehicle_name: logger.write(
+                    {"type": "unknown_ship",
+                     "vehicle_class_name": class_name,
+                     "vehicle_name": vehicle_name,
+                     "note": "ship_images.json 매핑 추가 필요"}))
     except Exception as e:
         print(f"[telemetry] 로거 없음/시작 실패 (앱은 정상 동작): {e}")
     state = ScanState(load_data("signatures.json"),
@@ -3009,7 +3065,8 @@ def main():
 
     def run_server():
         import uvicorn
-        uvicorn.run(create_app(state, cfg), host=cfg.get("host", "0.0.0.0"),
+        uvicorn.run(create_app(state, cfg, telemetry_service),
+                    host=cfg.get("host", "0.0.0.0"),
                     port=port, log_level="warning")
 
     server_started = False

@@ -417,12 +417,106 @@
     .ship-fit #policyNote { font-size:9px !important; line-height:12px; }
     .ship-fit #utilityRow .btn { min-height:24px; font-size:10px; }
   }
+
+  /* ---- 텔레메트리 상태 스트립 + 함선 뷰어 (1단계 표시 전용) ---- */
+  #tlmStrip { display:flex; align-items:center; gap:8px; min-width:0;
+    border:1px solid rgba(70,200,230,.30); border-radius:999px;
+    background:linear-gradient(180deg,rgba(22,48,63,.85),rgba(13,30,42,.9));
+    color:#cfeef7; padding:6px 12px; font-size:12px; cursor:pointer;
+    max-width:52vw; }
+  #tlmDot { flex:none; width:9px; height:9px; border-radius:50%;
+    background:#5b6b7a; }
+  #tlmDot.on { background:#41d99a; box-shadow:0 0 8px rgba(65,217,154,.9); }
+  #tlmDot.off { background:#ff6b6b; box-shadow:0 0 8px rgba(255,107,107,.7); }
+  #tlmShip { font-weight:800; white-space:nowrap; overflow:hidden;
+    text-overflow:ellipsis; }
+  #tlmMode { color:#7fdcf2; font-weight:700; white-space:nowrap; }
+  #tlmShield { color:#a8d4e8; font-variant-numeric:tabular-nums;
+    white-space:nowrap; }
+  #tlmAuto { flex:none; font-size:10px; letter-spacing:1px; padding:2px 7px;
+    border-radius:999px; border:1px solid rgba(70,200,230,.4);
+    color:#7fdcf2; }
+  #tlmAuto.manual { border-color:rgba(240,168,110,.55); color:#f0b98d; }
+  .ship-fit #tlmStrip { padding:3px 9px; font-size:11px; }
+  #shipOverlay { position:fixed; inset:0; z-index:9; display:none;
+    background:rgba(3,7,11,.92); padding:14px; overflow-y:auto;
+    touch-action:pan-y; }
+  #shipOverlay.show { display:block; }
+  #shipPanel { max-width:1020px; margin:0 auto; border-radius:16px;
+    border:1px solid rgba(90,160,190,.38); padding:16px;
+    background:linear-gradient(180deg,rgba(28,52,74,.92),rgba(12,20,29,.98) 40%);
+    box-shadow:inset 0 1px 0 rgba(160,220,255,.10), 0 24px 60px rgba(0,0,0,.6); }
+  .ship-head { display:flex; align-items:flex-start; gap:12px; }
+  .ship-head h2 { margin:0; font-size:20px; letter-spacing:.5px; flex:1;
+    min-width:0; overflow-wrap:anywhere; }
+  .ship-head .sub { font-size:11px; color:var(--dim); margin-top:3px;
+    font-family:ui-monospace,Menlo,Consolas,monospace; overflow-wrap:anywhere; }
+  #shipClose { flex:none; padding:12px 22px; font-size:15px; font-weight:700;
+    border-radius:999px; cursor:pointer; color:#04222c; border:none;
+    background:linear-gradient(180deg,#6fdcf5,#3ab9d8); }
+  .ship-cols { display:grid; grid-template-columns:minmax(260px,420px) 1fr;
+    gap:18px; margin-top:14px; }
+  @media (max-width:720px) { .ship-cols { grid-template-columns:1fr; } }
+  #shipViewer { position:relative; aspect-ratio:1; max-width:420px;
+    margin:0 auto; width:100%; }
+  #shipImg { position:absolute; inset:9%; width:82%; height:82%;
+    object-fit:contain; }
+  #shipImg.hull-warn { filter:drop-shadow(0 0 14px rgba(240,168,110,.75)); }
+  #shipImg.hull-crit { filter:drop-shadow(0 0 16px rgba(255,95,95,.85)); }
+  #shipNoImg { position:absolute; inset:18% 8%; display:none;
+    align-items:center; justify-content:center; text-align:center;
+    color:var(--dim); font-size:14px; line-height:1.7; padding:12px;
+    border:1px dashed rgba(120,170,200,.3); border-radius:14px; }
+  #shieldSvg { position:absolute; inset:0; width:100%; height:100%;
+    pointer-events:none; }
+  .shield-arc { fill:none; stroke-width:6; stroke-linecap:round;
+    transition:stroke .25s; }
+  .shield-arc.hit { animation:shieldHit .5s ease-out; }
+  @keyframes shieldHit { 0% { stroke:#ffffff; } 100% { } }
+  .shield-num { position:absolute; transform:translate(-50%,-50%);
+    text-align:center; font-size:11px; color:#a8d4e8; pointer-events:none; }
+  .shield-num b { display:block; font-size:16px; color:#fff;
+    font-variant-numeric:tabular-nums; text-shadow:0 1px 4px #000; }
+  .ship-sec { margin-top:14px; }
+  .ship-sec h3 { margin:0 0 8px; font-size:11px; letter-spacing:3px;
+    color:#a8d4e8; font-weight:700; }
+  .ann-grid { display:grid; grid-template-columns:repeat(5,1fr); gap:7px; }
+  .ann { text-align:center; padding:9px 2px; border-radius:9px;
+    font-size:12px; font-weight:800; letter-spacing:1px; color:#5b6b7a;
+    background:rgba(16,26,38,.85); border:1px solid rgba(120,170,200,.14); }
+  .ann.nominal { color:#9fd8c9; border-color:rgba(65,217,154,.28); }
+  .ann.minor { color:#1c1206; background:#f0a86e;
+    box-shadow:0 0 14px rgba(240,168,110,.55);
+    animation:annBlink 1.6s ease-in-out infinite; }
+  .ann.major { color:#fff; background:#c93a3a;
+    box-shadow:0 0 16px rgba(255,95,95,.65); }
+  @keyframes annBlink { 50% { filter:brightness(.72); } }
+  .kv-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(104px,1fr));
+    gap:7px; }
+  .kv { background:rgba(16,26,38,.85); border:1px solid rgba(120,170,200,.14);
+    border-radius:9px; padding:8px 10px; }
+  .kv .l { font-size:10px; letter-spacing:2px; color:var(--dim); }
+  .kv .v { font-size:15px; font-weight:800; margin-top:2px;
+    font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+  .pwr-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(92px,1fr));
+    gap:7px; }
+  .pwr { text-align:center; font-size:12px; padding:8px 2px; border-radius:9px;
+    color:#5b6b7a; background:rgba(16,26,38,.85);
+    border:1px solid rgba(120,170,200,.14); }
+  .pwr.on { color:#bdeaff; border-color:rgba(70,200,230,.5);
+    box-shadow:inset 0 0 12px rgba(70,200,230,.18); }
+  #weaponList { font-size:14px; line-height:1.8; color:#cfe6f2; }
+  #weaponList .ready { color:#41d99a; font-weight:800; }
+  #weaponList .off { color:#5b6b7a; }
+  @media (prefers-reduced-motion: reduce) {
+    .ann.minor, .shield-arc.hit { animation:none !important; }
+  }
 </style>
 </head>
 <body>
 <header>
   <h1>SC 도우미</h1>
-  <span id="focusBadge"></span><button id="settingsOpen" type="button">키 설정</button>
+  <span id="focusBadge"></span><button id="tlmStrip" type="button" aria-label="함선 상태 보기"><span id="tlmDot"></span><span id="tlmShip">텔레메트리 대기</span><span id="tlmMode"></span><span id="tlmShield"></span><span id="tlmAuto">자동</span></button><button id="settingsOpen" type="button">키 설정</button>
 </header>
 <section id="powerTop" aria-label="전력 배분 공통 조작">
   <div class="power-heading"><h2>전력 배분</h2><span id="powerHint">무기 · 엔진 · 실드</span></div>
@@ -441,6 +535,38 @@
 </div>
 <div id="policyNote" style="padding:0 12px 10px;color:#7e93a6;font-size:11px">입력 전용 · 표시 색상은 게임 상태가 아닙니다 · 시퀀스 자동 입력의 이용약관/안티치트 안전은 보장하지 않습니다</div>
 <div id="log" aria-live="polite"></div>
+
+
+<div id="shipOverlay" role="dialog" aria-label="함선 상태">
+  <div id="shipPanel">
+    <div class="ship-head">
+      <div style="flex:1;min-width:0">
+        <h2 id="shipName">함선 상태</h2>
+        <div class="sub" id="shipClass"></div>
+      </div>
+      <button id="shipClose" type="button">닫기</button>
+    </div>
+    <div class="ship-cols">
+      <div>
+        <div id="shipViewer">
+          <img id="shipImg" alt="함선 탑뷰">
+          <div id="shipNoImg"></div>
+          <svg id="shieldSvg" viewBox="0 0 200 200" aria-hidden="true"></svg>
+          <div id="shieldNums"></div>
+        </div>
+        <div class="ship-sec"><h3>경고등</h3><div class="ann-grid" id="annGrid"></div></div>
+      </div>
+      <div>
+        <div class="ship-sec" style="margin-top:0"><h3>상태</h3>
+          <div class="kv-grid" id="shipKv"></div></div>
+        <div class="ship-sec"><h3>전원 그룹</h3>
+          <div class="pwr-grid" id="pwrGrid"></div></div>
+        <div class="ship-sec"><h3>무기 · 대응수단</h3>
+          <div id="weaponList">-</div></div>
+      </div>
+    </div>
+  </div>
+</div>
 
 <div id="pairOverlay">
   <h2>PC 페어링</h2>
@@ -560,7 +686,7 @@ function render() {
     t.type = 'button';
     t.className = 'tab' + (i === S.page ? ' on' : '');
     t.textContent = p.name || ('페이지 ' + (i + 1));
-    t.addEventListener('click', () => { releaseAll(); S.page = i; render(); });
+    t.addEventListener('click', () => { releaseAll(); S.page = i; S.manualHold = true; updateAutoBadge(); render(); });
     tabs.appendChild(t);
   });
   const originalPage = pages[S.page] || {buttons:[]};
@@ -570,8 +696,8 @@ function render() {
   document.getElementById('pageCount').textContent = page.buttons.filter(b => !b.unbound && b.keys).length + ' / ' + page.buttons.length + ' 연결';
   if(page.id==='ship')window.scrollTo(0,0);
   document.getElementById('policyNote').textContent=page.id==='ship'
-    ? '입력 전용 · 게임 상태 아님 · 자동 시퀀스 사용 주의'
-    : '입력 전용 · 표시 색상은 게임 상태가 아닙니다 · 시퀀스 자동 입력의 이용약관/안티치트 안전은 보장하지 않습니다';
+    ? '입력은 키 전송 · 상단 상태는 텔레메트리 표시 · 자동 시퀀스 사용 주의'
+    : '버튼 색상은 입력 접수 표시 · 상단 함선 상태는 텔레메트리 · 시퀀스 자동 입력의 이용약관/안티치트 안전은 보장하지 않습니다';
   document.getElementById('pageName').textContent = page.name || '';
   document.getElementById('pageDescription').textContent = page.description || '';
   const status = document.getElementById('deckStatus');
@@ -1121,6 +1247,244 @@ window.addEventListener('blur', releaseAll);
 document.addEventListener('visibilitychange', () => { if (document.hidden) releaseAll(); });
 document.addEventListener('contextmenu', e => e.preventDefault());
 
+
+/* ---- 텔레메트리 표시 (1단계: 표시 전용, 버튼 실행 없음) ---- */
+S.manualHold = false; S.lastMode = null; S.tlmVersion = -1;
+S.tlm = null; S.shipImgSlug = undefined; S.shipImgUrl = null;
+S.prevFaces = null; S.weaponTimer = null; S.weaponPending = null;
+const MODE_LABEL = {COMBAT:'전투', MISSILE:'미사일', MINING:'채굴',
+  SALVAGE:'인양', SCANNING:'스캔', FLIGHT:'비행',
+  QUANTUM_NAVIGATION:'퀀텀', REFUEL:'급유', TURRET:'터렛', INACTIVE:'대기'};
+const ANN_LABEL = ['pwr','wpn','thr','shld','cool','qdrv','radr','prox','hit','misl'];
+const PWR_LABEL = {powerplants:'발전기', engines:'엔진', weapons:'무기',
+  coolers:'쿨러', life_support:'생명유지', gravity_generators:'중력',
+  sensors:'센서', shield_generators:'실드 발생기', shield_emitters:'실드 방출기'};
+
+function updateAutoBadge() {
+  const el = document.getElementById('tlmAuto');
+  el.textContent = S.manualHold ? '수동' : '자동';
+  el.className = S.manualHold ? 'manual' : '';
+  el.id = 'tlmAuto';
+}
+function escHtml(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g,
+    c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+function pct(v) { return v == null ? '-' : Math.round(v * 100) + '%'; }
+function fuelText(v) {
+  if (v == null) return '-';
+  return v <= 1.5 ? Math.round(v * 100) + '%' : String(Math.round(v));
+}
+function shortEnum(v, prefix) {
+  if (!v) return '-';
+  return String(v).startsWith(prefix) ? String(v).slice(prefix.length) : String(v);
+}
+function shieldColor(v) {
+  if (v == null) return '#3a4a5a';
+  return v >= 0.66 ? '#41d99a' : (v >= 0.33 ? '#f0a86e' : '#ff5f5f');
+}
+
+async function loadShipImage(slug) {
+  if (slug === S.shipImgSlug) return;
+  S.shipImgSlug = slug;
+  const img = document.getElementById('shipImg');
+  const no = document.getElementById('shipNoImg');
+  if (S.shipImgUrl) { URL.revokeObjectURL(S.shipImgUrl); S.shipImgUrl = null; }
+  img.removeAttribute('src'); img.style.display = 'none';
+  if (!slug) {
+    no.style.display = 'flex';
+    no.textContent = '이미지 매핑 없음 — 함선 이름만 표시합니다. 로그의 unknown_ship 기록으로 매핑을 추가할 수 있어요.';
+    return;
+  }
+  no.style.display = 'none';
+  try {
+    const r = await fetch('/api/ship-image/' + encodeURIComponent(slug),
+      {headers: {'X-Pairing-Code': S.code}});
+    if (!r.ok) throw new Error(r.status);
+    const blob = await r.blob();
+    if (S.shipImgSlug !== slug) return;
+    S.shipImgUrl = URL.createObjectURL(blob);
+    img.src = S.shipImgUrl; img.style.display = '';
+  } catch (e) {
+    no.style.display = 'flex';
+    no.textContent = '함선 이미지를 불러오지 못했습니다.';
+  }
+}
+
+function arcPath(cx, cy, r, a0, a1) {
+  const p = a => [cx + r * Math.cos(a), cy + r * Math.sin(a)];
+  const [x0, y0] = p(a0), [x1, y1] = p(a1);
+  const large = (a1 - a0) > Math.PI ? 1 : 0;
+  return `M ${x0.toFixed(1)} ${y0.toFixed(1)} A ${r} ${r} 0 ${large} 1 ${x1.toFixed(1)} ${y1.toFixed(1)}`;
+}
+function renderShield(st) {
+  const svg = document.getElementById('shieldSvg');
+  const nums = document.getElementById('shieldNums');
+  const faces = Array.isArray(st.shield_faces) ? st.shield_faces : null;
+  const level = st.shield_level;
+  let arcs = [], labels = [];
+  const D = Math.PI / 180, gap = 7 * D;
+  if (faces && faces.length === 4) {
+    // faces 순서: 전면/후면/좌현/우현 (proto 확인 기준, 실게임 검증 필요)
+    const pos = [[-90, '전면', 50, 3], [90, '후면', 50, 97],
+                 [180, '좌현', 4, 50], [0, '우현', 96, 50]];
+    faces.forEach((v, i) => {
+      const c = pos[i][0] * D;
+      arcs.push({d: arcPath(100, 100, 88, c - 45 * D + gap, c + 45 * D - gap), v, i});
+      labels.push({v, t: pos[i][1], x: pos[i][2], y: pos[i][3]});
+    });
+  } else if (faces && faces.length === 2) {
+    [[-90, '전면', 50, 3], [90, '후면', 50, 97]].forEach((pos, i) => {
+      const c = pos[0] * D;
+      arcs.push({d: arcPath(100, 100, 88, c - 90 * D + gap, c + 90 * D - gap),
+                 v: faces[i], i});
+      labels.push({v: faces[i], t: pos[1], x: pos[2], y: pos[3]});
+    });
+  } else {
+    const v = faces && faces.length === 1 ? faces[0] : level;
+    arcs.push({d: arcPath(100, 100, 88, -90 * D, 269 * D), v, i: 0});
+    labels.push({v, t: '실드', x: 50, y: 3});
+  }
+  svg.innerHTML = arcs.map(a =>
+    `<path class="shield-arc" data-face="${a.i}" d="${a.d}" stroke="${shieldColor(a.v)}"/>`).join('');
+  nums.innerHTML = labels.map(l =>
+    `<div class="shield-num" style="left:${l.x}%;top:${l.y}%"><b>${pct(l.v)}</b>${l.t}</div>`).join('');
+  // 피격 면 번쩍임: 직전보다 크게 떨어진 면
+  const cur = faces && faces.length > 1 ? faces : [level];
+  if (S.prevFaces && S.prevFaces.length === cur.length) {
+    cur.forEach((v, i) => {
+      if (v != null && S.prevFaces[i] != null && S.prevFaces[i] - v > 0.03) {
+        const el = svg.querySelector(`[data-face="${i}"]`);
+        if (el) el.classList.add('hit');
+      }
+    });
+  }
+  S.prevFaces = cur.slice();
+}
+
+function renderWeapons(st) {
+  const el = document.getElementById('weaponList');
+  const parts = [];
+  if (st.weapon_preset_name) parts.push('프리셋 <b>' + escHtml(st.weapon_preset_name) + '</b>');
+  (st.countermeasures || []).forEach(c => {
+    const t = shortEnum(c.type, 'COUNTERMEASURE_TYPE_');
+    parts.push((t === 'DECOY' ? '디코이' : t === 'NOISE' ? '노이즈' : escHtml(t))
+      + ' <b>' + escHtml(c.amount == null ? '-' : c.amount) + '</b>');
+  });
+  const head = parts.length ? parts.join(' · ') + '<br>' : '';
+  const list = (st.weapons || []).map(w => {
+    const cls = w.ready ? 'ready' : (w.powered ? '' : 'off');
+    const mark = w.ready ? '발사 가능' : (w.powered ? '전원 켜짐' : '전원 꺼짐');
+    return `<span class="${cls}">${escHtml(w.display_name || w.name || '?')} · ${mark}</span>`;
+  }).join('<br>');
+  el.innerHTML = head + (list || '-');
+}
+function queueWeapons(st) {
+  // 착석 직후 부분 목록이 같은 초에 교체되므로 짧게 모아 표시한다.
+  S.weaponPending = st;
+  if (S.weaponTimer) return;
+  S.weaponTimer = setTimeout(() => {
+    S.weaponTimer = null;
+    if (S.weaponPending) renderWeapons(S.weaponPending);
+  }, 600);
+}
+
+function renderTelemetry(snap) {
+  const st = snap.state || {};
+  const dot = document.getElementById('tlmDot');
+  dot.className = snap.connected ? 'on' : 'off';
+  dot.id = 'tlmDot';
+  document.getElementById('tlmShip').textContent = !snap.connected
+    ? '텔레메트리 대기'
+    : (st.vehicle_name || (st.locomotion && st.locomotion.includes('SEATED')
+        ? '착석 중' : '도보'));
+  document.getElementById('tlmMode').textContent =
+    st.mode ? (MODE_LABEL[st.mode] || st.mode) : '';
+  document.getElementById('tlmShield').textContent =
+    st.shield_level != null ? '실드 ' + pct(st.shield_level) : '';
+  updateAutoBadge();
+  // 오버레이
+  document.getElementById('shipName').textContent =
+    st.vehicle_name || (snap.connected ? '함선 없음 (도보)' : '텔레메트리 연결 대기');
+  document.getElementById('shipClass').textContent =
+    [st.vehicle_class_name, st.manufacturer].filter(Boolean).join(' · ');
+  loadShipImage(st.ship_slug || null);
+  const img = document.getElementById('shipImg');
+  img.className = st.hull_health == null ? ''
+    : st.hull_health < 0.35 ? 'hull-crit'
+    : st.hull_health < 0.7 ? 'hull-warn' : '';
+  img.id = 'shipImg';
+  renderShield(st);
+  const ann = st.annunciators || {};
+  document.getElementById('annGrid').innerHTML = ANN_LABEL.map(k => {
+    const v = shortEnum(ann[k], 'ANNUNCIATOR_STATE_');
+    const cls = v === 'MAJOR_ON' ? 'major' : v === 'MINOR_ON' ? 'minor'
+      : v === 'NOMINAL' ? 'nominal' : '';
+    return `<div class="ann ${cls}">${k.toUpperCase()}</div>`;
+  }).join('');
+  const gear = shortEnum(st.gear, 'VEHICLE_COMPONENT_DEPLOYMENT_STATE_');
+  const kv = [
+    ['모드', st.mode ? (MODE_LABEL[st.mode] || st.mode) : '-'],
+    ['마스터', shortEnum(st.master_mode, 'VEHICLE_MASTER_MODE_')],
+    ['기어', gear === 'DEPLOYED' ? '내림' : gear === 'RETRACTED' ? '올림' : gear],
+    ['VTOL', shortEnum(st.vtol, 'VEHICLE_COMPONENT_DEPLOYMENT_STATE_')],
+    ['조명', st.lights == null ? '-' : st.lights ? '켜짐' : '꺼짐'],
+    ['문', shortEnum(st.doors_open, 'DOOR_OPEN_STATE_')],
+    ['선체', pct(st.hull_health)],
+    ['실드', pct(st.shield_level)],
+    ['속도', st.speed == null ? '-' : Math.round(st.speed) + ' m/s'],
+    ['수소 연료', fuelText(st.hydrogen_fuel)],
+    ['퀀텀 연료', fuelText(st.quantum_fuel)],
+    ['퀀텀', shortEnum(st.quantum_state, 'QUANTUM_TRAVEL_STATE_')
+      + (st.quantum_destination ? ' · ' + st.quantum_destination : '')],
+  ];
+  document.getElementById('shipKv').innerHTML = kv.map(([l, v]) =>
+    `<div class="kv"><div class="l">${l}</div><div class="v">${escHtml(v)}</div></div>`).join('');
+  const pwr = st.power || {};
+  document.getElementById('pwrGrid').innerHTML =
+    Object.keys(PWR_LABEL).map(k =>
+      `<div class="pwr ${pwr[k] ? 'on' : ''}">${PWR_LABEL[k]}</div>`).join('');
+  queueWeapons(st);
+}
+
+function applyAutoTab(st) {
+  const mode = st.mode || null;
+  if (mode !== S.lastMode) {
+    if (S.lastMode !== null) S.manualHold = false;
+    S.lastMode = mode;
+  }
+  updateAutoBadge();
+  if (S.manualHold || !st.suggested_page || !S.layout) return;
+  const idx = (S.layout.pages || []).findIndex(p => p.id === st.suggested_page);
+  if (idx >= 0 && idx !== S.page) {
+    releaseAll(); S.page = idx; render();
+    log('자동 탭 전환: ' + (MODE_LABEL[mode] || mode) + ' → '
+      + S.layout.pages[idx].name, true);
+  }
+}
+
+async function checkTelemetry() {
+  if (!S.code) return;
+  try {
+    const r = await fetch('/api/telemetry',
+      {headers: {'X-Pairing-Code': S.code}});
+    if (!r.ok) return;
+    const snap = await r.json();
+    if (snap.version === S.tlmVersion) return;
+    S.tlmVersion = snap.version;
+    S.tlm = snap;
+    renderTelemetry(snap);
+    applyAutoTab(snap.state || {});
+  } catch (e) { /* PC 연결 끊김은 기존 표시로 충분 */ }
+}
+document.getElementById('tlmStrip').addEventListener('click', () => {
+  document.getElementById('shipOverlay').classList.add('show');
+  if (S.tlm) { renderTelemetry(S.tlm); renderWeapons(S.tlm.state || {}); }
+});
+document.getElementById('shipClose').addEventListener('click', () => {
+  document.getElementById('shipOverlay').classList.remove('show');
+});
+
 (async function init() {
   try {
     const r = await fetch('/api/layout');
@@ -1135,6 +1499,7 @@ document.addEventListener('contextmenu', e => e.preventDefault());
   const a = await post('/api/auth', null, true);
   if (a !== 200) showPair('PC 제어 창의 페어링 코드를 입력하세요');
   setInterval(checkMining,1000);checkMining();
+  setInterval(checkTelemetry,250);checkTelemetry();
   seqPoll=setInterval(checkSequence,500);
   checkSequence();
 })();
