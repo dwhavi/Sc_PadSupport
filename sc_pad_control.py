@@ -64,6 +64,7 @@ DEFAULTS = {
     "telemetry_passphrase": "",   # 게임 Comms 설정의 Game Telemetry passphrase
     "telemetry_host": "127.0.0.1",
     "telemetry_port": 2942,
+    "pad_input_log_enabled": True,  # 임시: 덱 조작/실드 집중/오류 로그 (input_diagnostics.jsonl)
 }
 
 
@@ -731,6 +732,7 @@ _PHYSICAL_MODIFIERS = {0xA0: (0x2A, False), 0xA1: (0x36, False),
                        0xA2: (0x1D, False), 0xA3: (0x1D, True),
                        0xA4: (0x38, False), 0xA5: (0x38, True)}
 _INPUT_TRACE_LOCK = threading.Lock()
+_PAD_LOG_ENABLED = True  # 임시 로그 토글 (config pad_input_log_enabled)
 
 
 def _keyboard_scan(vk, flags, mapper):
@@ -745,16 +747,30 @@ def _keyboard_scan(vk, flags, mapper):
 
 
 def _trace_input(**record):
-    """Only app-generated input, never physical keyboard capture. Bounded local log."""
+    """Only app-generated input, never physical keyboard capture. Bounded local log.
+
+    임시 확장: 덱 조작/실드 집중/오류 기록도 같은 파일에 type 필드로 구분해 남긴다.
+    config pad_input_log_enabled=false 면 전부 끈다. 5MB에서 .1 로 로테이션.
+    """
+    if not _PAD_LOG_ENABLED:
+        return
     try:
         with _INPUT_TRACE_LOCK:
             path = os.path.join(EXE_DIR, "input_diagnostics.jsonl")
-            if os.path.exists(path) and os.path.getsize(path) > 256 * 1024:
+            if os.path.exists(path) and os.path.getsize(path) > 5 * 1024 * 1024:
                 os.replace(path, path + ".1")
+            now = time.time()
+            stamp = time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime(now))
+            stamp += f".{int(now % 1 * 1000):03d}"
             with open(path, "a", encoding="utf-8") as f:
-                f.write(json.dumps(dict(time=time.strftime("%Y-%m-%dT%H:%M:%S"), **record), ensure_ascii=False) + "\n")
+                f.write(json.dumps(dict(time=stamp, **record), ensure_ascii=False) + "\n")
     except OSError:
         pass  # Diagnostics must not prevent a release event.
+
+
+def _pad_log(event, **record):
+    """임시 패드 조작 로그 (input_diagnostics.jsonl 에 type 으로 구분)."""
+    _trace_input(type=event, **record)
 
 
 def _emit_vk(vk, flags=0):
@@ -992,6 +1008,7 @@ def _combo_id(key):
 
 def _deck_buttons(layout):
     yield from layout.get("power_buttons", [])
+    yield from layout.get("shield_buttons", [])
     yield from layout.get("common_buttons", [])
     for page in layout.get("pages", []):
         yield from page.get("buttons", [])
@@ -1314,6 +1331,14 @@ def _resolved_deck_layout(cfg, overrides=None):
                         if b.get("action", "").startswith("spaceship_power.v_engineering_assignment_")]
                 layout["power_buttons"].extend(lift)
                 page["buttons"] = [b for b in page.get("buttons", []) if b not in lift]
+    # 실드 방향 집중 버튼이 없는 기존 사용자 v4 레이아웃에도 번들 정의를
+    # 메모리에서만 주입한다 (사용자 파일은 건드리지 않음).
+    if "shield_buttons" not in layout:
+        try:
+            with open(bundled_path, encoding="utf-8") as f:
+                layout["shield_buttons"] = json.load(f).get("shield_buttons", [])
+        except Exception:
+            layout["shield_buttons"] = []
     overrides = _read_key_overrides() if overrides is None else overrides
     bindings, seen, path = _load_action_bindings(cfg)
     layout["actionmaps_active"] = bool(path)
@@ -1523,6 +1548,7 @@ def create_app(state, cfg, telemetry=None):
         type: str                      # press/tap | timed/hold | down/up/refresh
         key: str = ""                  # SC 키 표기 (예: "b", "lalt+n", "np_5")
         ms: int = 0                    # timed용 유지 시간 (ms)
+        log: dict | None = None        # 임시 로그용 메타 (실드 집중 방향/단계 등)
 
     class KeySetting(BaseModel):
         button_id: str
@@ -1545,6 +1571,8 @@ def create_app(state, cfg, telemetry=None):
         instability: float | None = None
         mass: float | None = None
 
+    global _PAD_LOG_ENABLED
+    _PAD_LOG_ENABLED = bool(cfg.get("pad_input_log_enabled", True))
     if telemetry is None:
         try:
             import telemetry_state
@@ -1718,13 +1746,38 @@ def create_app(state, cfg, telemetry=None):
             return deny
         with _DECK_INPUT_LOCK:
             action = body.type
+            matched = None
+            def _log_input(ok, msg):
+                rec = {"action": action, "key": body.key, "ok": ok, "msg": msg,
+                       "button_id": matched.get("id") if matched else None,
+                       "button_label": matched.get("label") if matched else None}
+                meta = body.log if isinstance(body.log, dict) else {}
+                shield_meta = {k: meta[k] for k in
+                               ("shield_dir", "gesture", "focus_before", "focus_after")
+                               if k in meta}
+                if shield_meta or (matched and str(matched.get("id", "")).startswith("shield-")):
+                    snap = {}
+                    try:
+                        snap = telemetry.snapshot() if telemetry else {}
+                    except Exception:
+                        snap = {}
+                    st = snap.get("state") or {}
+                    rec["shield"] = {**shield_meta,
+                                     "faces": st.get("shield_faces"),
+                                     "level": st.get("shield_level"),
+                                     "connected": snap.get("connected"),
+                                     "vehicle_class_name": st.get("vehicle_class_name"),
+                                     "mode": st.get("mode")}
+                _pad_log("deck_input", **rec)
             if action not in ("up", "release", "refresh") \
                     and cfg.get("only_when_game_focused", True) \
                     and not _game_focused():
+                _log_input(False, "게임 창이 앞에 있을 때만 전송됨")
                 return JSONResponse(
                     {"ok": False, "error": "game_not_focused",
                      "msg": "게임 창이 앞에 있을 때만 전송됨"}, status_code=409)
             if action not in ("up", "release", "refresh") and _seq_running():
+                _log_input(False, "시퀀스 실행 중")
                 return JSONResponse({"ok": False, "msg": "시퀀스 실행 중 · 끝난 뒤 다시 누르세요"},
                                     status_code=409)
             if action not in ("up", "release"):
@@ -1741,12 +1794,23 @@ def create_app(state, cfg, telemetry=None):
                         if ((mode == "tap" and action in ("press", "tap")) or
                                 (mode == "hold" and action in ("down", "refresh"))):
                             allowed = True
+                            matched = btn
                             break
                 except ValueError:
                     pass
                 if not allowed:
+                    _log_input(False, "키 지정 필요 또는 허용되지 않은 입력")
                     return JSONResponse({"ok": False, "msg": "키 지정 필요 또는 허용되지 않은 입력"}, status_code=400)
+            if matched is None:
+                # up/release 등 허용 검사 없는 경로도 버튼을 찾아 기록한다.
+                try:
+                    combo = _combo_id(body.key)
+                    matched = next((b for b in _deck_buttons(_resolved_deck_layout(cfg))
+                                    if b.get("keys") and _combo_id(b["keys"]) == combo), None)
+                except Exception:
+                    matched = None
             ok, msg = _send_input(action, body.key, body.ms)
+            _log_input(ok, msg)
             return JSONResponse({"ok": ok, "msg": msg}, status_code=200 if ok else 400)
 
     @app.get("/api/mining-scan")
@@ -1764,6 +1828,9 @@ def create_app(state, cfg, telemetry=None):
         deny=_check_pair(request)
         if deny is not None:
             return deny
+        _pad_log("deck_input", action="mining_scan", key=None, ok=True,
+                 msg="스캔 " + ("ON" if body.enabled else "OFF"),
+                 button_id="mining-scan", button_label="채광 스캔")
         if not body.enabled:
             # 패드 스캔 OFF는 핑 전송만 멈춘다. PC 측 화면 스캔(OCR) 스위치나
             # 오버레이 표시 상태는 건드리지 않는다.
@@ -1831,6 +1898,9 @@ def create_app(state, cfg, telemetry=None):
                 _SEQ_ABORT.clear()
                 _SEQ_STATE.update(running=True, button_id=btn["id"], step=0,
                                   total=len(btn["steps"]), label=btn.get("label", ""), msg="")
+            _pad_log("deck_input", action="sequence", key=None, ok=True,
+                     msg="시퀀스 시작", button_id=btn["id"],
+                     button_label=btn.get("label"))
             try:
                 threading.Thread(target=_run_sequence, args=(cfg, btn), daemon=True).start()
             except RuntimeError:
@@ -2993,6 +3063,7 @@ def _setup_windowed_logging():
     def hook(etype, value, tb):
         global LAST_ERROR
         LAST_ERROR = f"{etype.__name__}: {value}"
+        _pad_log("exception", error=LAST_ERROR, where="main")
         try:
             traceback.print_exception(etype, value, tb)
         except Exception:
@@ -3003,6 +3074,7 @@ def _setup_windowed_logging():
     def thread_hook(args):
         global LAST_ERROR
         LAST_ERROR = f"{args.exc_type.__name__}: {args.exc_value}"
+        _pad_log("exception", error=LAST_ERROR, where="thread")
         try:
             traceback.print_exception(args.exc_type, args.exc_value,
                                       args.exc_traceback)
@@ -3013,8 +3085,11 @@ def _setup_windowed_logging():
 
 
 def main():
+    global _PAD_LOG_ENABLED
     _setup_windowed_logging()
     cfg = load_config()
+    _PAD_LOG_ENABLED = bool(cfg.get("pad_input_log_enabled", True))
+    _pad_log("app_start", note="임시 패드 로그 시작 (끄기: config pad_input_log_enabled=false)")
     if not cfg.get("pairing_code"):
         cfg["pairing_code"] = f"{secrets.randbelow(1000000):06d}"
         try:
@@ -3031,10 +3106,14 @@ def main():
         import telemetry_state
         telemetry_service = telemetry_state.TelemetryStateService(
             telemetry_state.load_resolver(BUNDLE_DIR))
+        def _on_telemetry_connection(connected):
+            telemetry_service.set_connected(connected)
+            _pad_log("telemetry_connected" if connected else "telemetry_disconnected",
+                     connected=bool(connected))
         logger = telemetry_log.start_telemetry_logging(
             cfg, EXE_DIR, config_reloader=load_config,
             on_state=telemetry_service.update,
-            on_connection=telemetry_service.set_connected)
+            on_connection=_on_telemetry_connection)
         if logger is not None:
             telemetry_service.on_unknown_ship = (
                 lambda class_name, vehicle_name: logger.write(

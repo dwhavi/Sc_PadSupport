@@ -97,7 +97,7 @@
     justify-content:center; text-align:center; color:var(--dim); font-size:14px;
     line-height:1.7; padding:12px; border:1px dashed rgba(120,170,200,.3); border-radius:14px; }
   #shieldSvg { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
-  .shield-arc { fill:none; stroke-width:7; stroke-linecap:round;
+  .shield-arc { fill:none; stroke-linecap:round;
     filter:drop-shadow(0 0 6px currentColor); transition:stroke .3s; }
   .shield-arc.hit { animation:shieldHit .5s ease-out; }
   @keyframes shieldHit { 0% { stroke:#fff; stroke-width:11; } 100% { stroke-width:7; } }
@@ -105,6 +105,22 @@
     font-size:12px; color:var(--dim); pointer-events:none; }
   .shield-num b { display:block; font-size:16px; color:#fff;
     font-variant-numeric:tabular-nums; text-shadow:0 1px 4px #000; }
+  /* 실드 방향 집중: 링 구간 자체가 탭 영역 (새 버튼 없음) */
+  .shield-zone { position:absolute; z-index:3; cursor:pointer; touch-action:none;
+    border-radius:16px; display:flex; align-items:center; justify-content:center;
+    transition:background .15s; }
+  .shield-zone:active { background:rgba(94,178,255,.16); }
+  .shield-zone .focus-mark { font-size:13px; font-weight:800; color:#ffd166;
+    text-shadow:0 1px 4px #000; pointer-events:none; }
+  .shield-zone.disabled { pointer-events:none; cursor:default; }
+  #zone-front { left:33%; right:33%; top:0; height:24%; align-items:flex-start; padding-top:22%; }
+  #zone-back { left:33%; right:33%; bottom:0; height:24%; align-items:flex-end; padding-bottom:22%; }
+  #zone-left { left:0; top:33%; bottom:33%; width:24%; justify-content:flex-start; padding-left:22%; }
+  #zone-right { right:0; top:33%; bottom:33%; width:24%; justify-content:flex-end; padding-right:22%; }
+  #zone-reset { left:36%; right:36%; top:36%; bottom:36%; border-radius:50%; }
+  #shieldFocusStatus { text-align:center; font-size:12.5px; color:var(--dim);
+    margin-top:8px; min-height:18px; line-height:1.45; }
+  #shieldFocusStatus b { color:#ffd166; }
   .ann-grid { display:grid; grid-template-columns:repeat(5,1fr); gap:7px; margin-top:16px; }
   .ann { text-align:center; padding:10px 0; border-radius:8px; font-weight:800;
     font-size:13px; letter-spacing:1px; color:#33566e;
@@ -469,7 +485,13 @@
       <div id="shipNoImg"></div>
       <svg id="shieldSvg" viewBox="0 0 200 200" aria-hidden="true"></svg>
       <div id="shieldNums"></div>
+      <div class="shield-zone disabled" id="zone-front" data-dir="front" role="button" aria-label="실드 전방 집중"><span class="focus-mark"></span></div>
+      <div class="shield-zone disabled" id="zone-back" data-dir="back" role="button" aria-label="실드 후방 집중"><span class="focus-mark"></span></div>
+      <div class="shield-zone disabled" id="zone-left" data-dir="left" role="button" aria-label="실드 좌현 집중"><span class="focus-mark"></span></div>
+      <div class="shield-zone disabled" id="zone-right" data-dir="right" role="button" aria-label="실드 우현 집중"><span class="focus-mark"></span></div>
+      <div class="shield-zone disabled" id="zone-reset" data-dir="reset" role="button" aria-label="실드 균등 리셋"></div>
     </div>
+    <div id="shieldFocusStatus" role="status"></div>
     <div class="ann-grid" id="annGrid" aria-label="경고등"></div>
     <div id="weaponList"><span class="wl">WEAPONS</span><br>-</div>
     <div class="ship-sec"><h4>상태</h4><div class="kv-grid" id="shipKv"></div></div>
@@ -585,13 +607,16 @@ function flashFocus() {
   focusTimer = setTimeout(() => { b.textContent = ''; b.className = ''; }, 3000);
 }
 
-function sendInput(type, key, ms) {
-  return post('/api/input', {type, key, ms: ms || 0});
+function sendInput(type, key, ms, logMeta) {
+  const body = {type, key, ms: ms || 0};
+  if (logMeta) body.log = logMeta; // 임시 로그용 메타 (실드 집중)
+  return post('/api/input', body);
 }
 
 function layoutButton(id) {
   const L = S.layout || {};
   const all = [...(L.common_buttons || []), ...(L.power_buttons || []),
+    ...(L.shield_buttons || []),
     ...(L.pages || []).flatMap(p => p.buttons || [])];
   return all.find(b => b.id === id) || null;
 }
@@ -779,6 +804,7 @@ function render() {
 
   showTab(S.tab || 'flight', false);
   if (S.tlm) renderTelemetry(S.tlm);
+  renderShieldFocus();
   updateMiningUI();
 }
 function makeAutoScanButton() {
@@ -1038,6 +1064,7 @@ const keyDialog = document.getElementById('keyDialog');
 function settingGroups() {
   const l = K.layout;
   return [{name:'최상단 전력 배분',buttons:l.power_buttons || []},
+    {name:'실드 집중',buttons:l.shield_buttons || []},
     {name:'공통 바로가기',buttons:l.common_buttons || []}, ...(l.pages || [])];
 }
 function sourceLabel(b) {
@@ -1206,6 +1233,8 @@ document.addEventListener('contextmenu', e => e.preventDefault());
 S.manualHold = false; S.lastMode = null; S.tlmVersion = -1;
 S.tlm = null; S.shipImgSlug = undefined; S.shipImgUrl = null;
 S.prevFaces = null; S.weaponTimer = null; S.weaponPending = null;
+S.shieldFocus = {front: 0, right: 0, back: 0, left: 0};
+S.shieldFaceCount = 0; S.shieldMsg = '';
 const MODE_LABEL = {COMBAT:'전투', MISSILE:'미사일', MINING:'채굴',
   SALVAGE:'인양', SCANNING:'스캔', FLIGHT:'비행',
   QUANTUM_NAVIGATION:'퀀텀', REFUEL:'급유', TURRET:'터렛', INACTIVE:'대기'};
@@ -1278,20 +1307,21 @@ function renderShield(st) {
   const level = st.shield_level;
   let arcs = [], labels = [];
   const D = Math.PI / 180, gap = 7 * D;
+  S.shieldFaceCount = faces ? faces.length : 0;
   if (faces && faces.length === 4) {
     // faces 순서: 전면/후면/좌현/우현 (proto 확인 기준, 실게임 검증 필요)
-    const pos = [[-90, '전면', 50, 3], [90, '후면', 50, 97],
-                 [180, '좌현', 7, 50], [0, '우현', 93, 50]];
+    const pos = [[-90, '전면', 50, 3, 'front'], [90, '후면', 50, 97, 'back'],
+                 [180, '좌현', 7, 50, 'left'], [0, '우현', 93, 50, 'right']];
     faces.forEach((v, i) => {
       const c = pos[i][0] * D;
-      arcs.push({d: arcPath(100, 100, 88, c - 45 * D + gap, c + 45 * D - gap), v, i});
+      arcs.push({d: arcPath(100, 100, 88, c - 45 * D + gap, c + 45 * D - gap), v, i, dir: pos[i][4]});
       labels.push({v, t: pos[i][1], x: pos[i][2], y: pos[i][3]});
     });
   } else if (faces && faces.length === 2) {
-    [[-90, '전면', 50, 3], [90, '후면', 50, 97]].forEach((pos, i) => {
+    [[-90, '전면', 50, 3, 'front'], [90, '후면', 50, 97, 'back']].forEach((pos, i) => {
       const c = pos[0] * D;
       arcs.push({d: arcPath(100, 100, 88, c - 90 * D + gap, c + 90 * D - gap),
-                 v: faces[i], i});
+                 v: faces[i], i, dir: pos[4]});
       labels.push({v: faces[i], t: pos[1], x: pos[2], y: pos[3]});
     });
   } else {
@@ -1299,8 +1329,12 @@ function renderShield(st) {
     arcs.push({d: arcPath(100, 100, 88, -90 * D, 269 * D), v, i: 0});
     labels.push({v, t: '실드', x: 50, y: 3});
   }
-  svg.innerHTML = arcs.map(a =>
-    `<path class="shield-arc" data-face="${a.i}" d="${a.d}" stroke="${shieldColor(a.v)}"/>`).join('');
+  svg.innerHTML = arcs.map(a => {
+    // 집중 단계만큼 링을 굵게 (단계 수는 패드가 세는 값, 최대 2단계 가정)
+    const f = a.dir ? (S.shieldFocus[a.dir] || 0) : 0;
+    const w = Math.max(2.5, 7 + f * 2.5);
+    return `<path class="shield-arc" data-face="${a.i}" d="${a.d}" stroke="${shieldColor(a.v)}" stroke-width="${w}" opacity="${0.72 + f * 0.14}"/>`;
+  }).join('');
   nums.innerHTML = labels.map(l =>
     `<div class="shield-num" style="left:${l.x}%;top:${l.y}%"><b>${pct(l.v)}</b>${l.t}</div>`).join('');
   // 피격 면 번쩍임: 직전보다 크게 떨어진 면
@@ -1314,7 +1348,180 @@ function renderShield(st) {
     });
   }
   S.prevFaces = cur.slice();
+  renderShieldFocus();
 }
+
+/* ---- 실드 방향 집중 ----
+   링 구간 탭 = 그 방향 집중 키 1회, 길게 누르기 = 축 동시 강화,
+   계속 누르면 400ms마다 반복, 가운데(함선 그림) 탭 = 균등 리셋.
+   집중 단계는 패드가 세는 값이다. 최대 2단계는 가정이며 실제 게임
+   단계 수는 인게임 확인이 필요하다. 키는 기존 덱 버튼과 같은 경로
+   (레이아웃 버튼의 확정 키 → /api/input press)로만 보낸다. */
+const SF_DIRS = ['front', 'right', 'back', 'left'];
+const SF_NAMES = {front: '전방', right: '우현', back: '후방', left: '좌현'};
+const SF_OPP = {front: 'back', back: 'front', left: 'right', right: 'left'};
+const SF_MAX = 2; // 가정: 방향당 최대 집중 단계 (인게임 확인 필요)
+
+function sfActiveDirs() {
+  if (S.shieldFaceCount === 4) return SF_DIRS;
+  if (S.shieldFaceCount === 2) return ['front', 'back'];
+  return [];
+}
+function sfButton(dir) {
+  return layoutButton(dir === 'reset' ? 'shield-reset' : 'shield-' + dir);
+}
+function sfKeyReady(dir) {
+  const b = sfButton(dir);
+  return !!(b && !b.unbound && b.keys);
+}
+function sfSend(dir, gesture, focusAfter) {
+  const b = sfButton(dir);
+  if (!b || b.unbound || !b.keys) return false;
+  sendInput('press', b.keys, 0, {
+    shield_dir: dir, gesture: gesture || 'tap',
+    focus_before: {...S.shieldFocus},
+    focus_after: focusAfter ? {...focusAfter} : null});
+  return true;
+}
+let sfMsgTimer = null;
+function sfStatus(msg) {
+  S.shieldMsg = msg || '';
+  renderShieldFocus();
+  clearTimeout(sfMsgTimer);
+  if (msg) sfMsgTimer = setTimeout(() => {
+    S.shieldMsg = ''; renderShieldFocus();
+  }, 2500);
+}
+function renderShieldFocus() {
+  const active = sfActiveDirs();
+  SF_DIRS.concat(['reset']).forEach(dir => {
+    const z = document.getElementById('zone-' + dir);
+    if (!z) return;
+    const on = dir === 'reset' ? active.length > 0 : active.includes(dir);
+    z.classList.toggle('disabled', !on);
+    const mark = z.querySelector('.focus-mark');
+    if (mark) {
+      const f = S.shieldFocus[dir] || 0;
+      mark.textContent = f > 0 ? '▲'.repeat(f) : f < 0 ? '▽'.repeat(-f) : '';
+    }
+  });
+  const el = document.getElementById('shieldFocusStatus');
+  if (!el) return;
+  if (S.shieldMsg) { el.textContent = S.shieldMsg; return; }
+  if (!active.length) {
+    el.textContent = S.shieldFaceCount === 1
+      ? '버블 실드 — 방향 집중 없음'
+      : '실드 링 탭 = 방향 집중 · 길게 = 전후/좌우 축 · 가운데 = 균등 리셋';
+    return;
+  }
+  const ups = SF_DIRS.filter(d => S.shieldFocus[d] > 0);
+  const unbound = SF_DIRS.concat(['reset']).some(d => !sfKeyReady(d));
+  el.innerHTML = (ups.length
+    ? ups.map(d => `<b>${SF_NAMES[d]} ${S.shieldFocus[d]}단계</b>`).join(' · ') + ' 집중'
+    : '실드 균등 분배')
+    + (unbound ? ' · 키 지정 필요 (키 설정 → 실드 집중)' : '');
+}
+function sfTap(dir) {
+  const active = sfActiveDirs();
+  if (!active.includes(dir)) return false;
+  if (!sfKeyReady(dir)) {
+    sfStatus('키 지정 필요 — 키 설정 → 실드 집중에서 지정하세요');
+    return false;
+  }
+  if (S.shieldFocus[dir] >= SF_MAX) {
+    sfStatus(SF_NAMES[dir] + '은 이미 최대 집중');
+    return false;
+  }
+  const opp = SF_OPP[dir];
+  let donor = null;
+  if (active.includes(opp) && S.shieldFocus[opp] > -SF_MAX) donor = opp;
+  else {
+    const sides = active.filter(d => d !== dir && d !== opp
+      && S.shieldFocus[d] > -SF_MAX);
+    if (sides.length)
+      donor = sides.sort((a, b) => S.shieldFocus[b] - S.shieldFocus[a])[0];
+  }
+  if (!donor) { sfStatus('더 몰 수 없음'); return false; }
+  const after = {...S.shieldFocus};
+  after[dir]++; after[donor]--;
+  if (!sfSend(dir, 'tap', after)) return false;
+  S.shieldFocus[dir]++; S.shieldFocus[donor]--;
+  S.shieldMsg = '';
+  if (S.tlm && S.tlm.state) renderShield(S.tlm.state); else renderShieldFocus();
+  return true;
+}
+function sfAxis(dir) {
+  const active = sfActiveDirs();
+  const axis = (dir === 'front' || dir === 'back')
+    ? ['front', 'back'] : ['left', 'right'];
+  if (!axis.every(d => active.includes(d))) return false;
+  const other = active.filter(d => !axis.includes(d));
+  if (!axis.every(d => sfKeyReady(d))) {
+    sfStatus('키 지정 필요 — 키 설정 → 실드 집중에서 지정하세요');
+    return false;
+  }
+  if (axis.some(d => S.shieldFocus[d] >= SF_MAX)) {
+    sfStatus(axis.map(d => SF_NAMES[d]).join('·') + ' 축은 이미 최대');
+    return false;
+  }
+  if (!other.length || other.some(d => S.shieldFocus[d] <= -SF_MAX)) {
+    sfStatus('다른 축이 바닥이라 더 몰 수 없음');
+    return false;
+  }
+  const afterAxis = {...S.shieldFocus};
+  axis.forEach(d => afterAxis[d]++);
+  other.forEach(d => afterAxis[d]--);
+  axis.forEach(d => sfSend(d, 'axis', afterAxis));
+  axis.forEach(d => S.shieldFocus[d]++);
+  other.forEach(d => S.shieldFocus[d]--);
+  S.shieldMsg = '';
+  if (S.tlm && S.tlm.state) renderShield(S.tlm.state); else renderShieldFocus();
+  return true;
+}
+function sfReset() {
+  if (!sfActiveDirs().length) return;
+  if (!sfKeyReady('reset')) {
+    sfStatus('키 지정 필요 — 키 설정 → 실드 집중에서 지정하세요');
+    return;
+  }
+  // 패드 단계가 0이어도 보내서 게임 쪽 분배와 다시 맞춘다.
+  sfSend('reset', 'reset', {front: 0, right: 0, back: 0, left: 0});
+  S.shieldFocus = {front: 0, right: 0, back: 0, left: 0};
+  S.shieldMsg = '';
+  if (S.tlm && S.tlm.state) renderShield(S.tlm.state); else renderShieldFocus();
+}
+document.querySelectorAll('.shield-zone').forEach(z => {
+  const dir = z.dataset.dir;
+  if (dir === 'reset') {
+    z.addEventListener('pointerdown', e => { e.preventDefault(); sfReset(); });
+    return;
+  }
+  let holdTimer = null, repeatTimer = null, mode = null;
+  const stop = () => {
+    clearTimeout(holdTimer); clearInterval(repeatTimer);
+    holdTimer = repeatTimer = null;
+  };
+  z.addEventListener('pointerdown', e => {
+    e.preventDefault();
+    try { z.setPointerCapture(e.pointerId); } catch (err) {}
+    mode = null;
+    holdTimer = setTimeout(() => {
+      mode = 'axis';
+      // 2면 실드는 축이 없으므로 길게 누르기를 방향 집중 반복으로 쓴다.
+      const step = sfActiveDirs().length === 4 ? sfAxis : sfTap;
+      if (!step(dir)) { stop(); return; }
+      repeatTimer = setInterval(() => { if (!step(dir)) stop(); }, 400);
+    }, 450);
+  });
+  z.addEventListener('pointerup', () => {
+    const wasAxis = mode === 'axis';
+    stop();
+    if (!wasAxis) sfTap(dir);
+  });
+  ['pointercancel', 'lostpointercapture'].forEach(ev =>
+    z.addEventListener(ev, stop));
+  z.addEventListener('contextmenu', e => e.preventDefault());
+});
 
 function renderWeapons(st) {
   const el = document.getElementById('weaponList');

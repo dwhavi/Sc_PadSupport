@@ -1,0 +1,95 @@
+"""임시 패드 로그 테스트 (input_diagnostics.jsonl 확장).
+
+실행: python tests/pad_log_tests.py
+- 덱 입력/실드 집중/실패 기록, config 토글, 로테이션
+"""
+import json
+import os
+import sys
+import tempfile
+from pathlib import Path
+from unittest.mock import patch
+
+REPO = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(REPO))
+os.chdir(REPO)
+import sc_pad_control as m
+from fastapi.testclient import TestClient
+
+SHIELD_XML = (
+    '<ActionMaps><actionmap name="spaceship_defensive">'
+    '<action name="v_shield_raise_level_right"><rebind input="kb1_np_6"/></action>'
+    '</actionmap></ActionMaps>')
+
+
+class FakeTelemetry:
+    def snapshot(self):
+        return {"connected": True, "state": {
+            "shield_faces": [0.8, 0.9, 0.7, 0.45], "shield_level": 0.71,
+            "vehicle_class_name": "TEST_Ship", "mode": "COMBAT"}}
+
+
+def read_log(tmp):
+    p = Path(tmp) / "input_diagnostics.jsonl"
+    if not p.exists():
+        return []
+    return [json.loads(line) for line in p.read_text(encoding="utf-8").splitlines()]
+
+
+def test_deck_and_shield_log():
+    with tempfile.TemporaryDirectory() as tmp:
+        xml = Path(tmp) / "actionmaps.xml"
+        xml.write_text(SHIELD_XML)
+        cfg = dict(m.DEFAULTS, pairing_code="123456",
+                   actionmaps_path=str(xml), pad_input_log_enabled=True)
+        m._AM_CACHE["path"] = None
+        client = TestClient(m.create_app(
+            m.ScanState({}, {}, {}, {}), cfg, telemetry=FakeTelemetry()))
+        headers = {"X-Pairing-Code": "123456"}
+        with patch.object(m, "EXE_DIR", tmp), \
+                patch.object(m, "_override_path",
+                             return_value=str(Path(tmp) / "ov.json")), \
+                patch.object(m, "_game_focused", return_value=True), \
+                patch.object(m, "_send_input", return_value=(True, "ok")):
+            r = client.post("/api/input", headers=headers, json={
+                "type": "press", "key": "np_6",
+                "log": {"shield_dir": "right", "gesture": "tap",
+                        "focus_before": {"front": 0, "right": 0, "back": 0, "left": 0},
+                        "focus_after": {"front": 0, "right": 1, "back": 0, "left": -1}}})
+            assert r.status_code == 200, r.text
+            r = client.post("/api/input", headers=headers,
+                            json={"type": "press", "key": "np_9"})
+            assert r.status_code == 400, r.text
+        rows = [r for r in read_log(tmp) if r.get("type") == "deck_input"]
+        assert len(rows) == 2, rows
+        ok_row, fail_row = rows
+        assert ok_row["ok"] and ok_row["key"] == "np_6"
+        assert ok_row["button_id"] == "shield-right", ok_row
+        assert ok_row["shield"]["shield_dir"] == "right"
+        assert ok_row["shield"]["focus_after"]["right"] == 1
+        assert ok_row["shield"]["faces"] == [0.8, 0.9, 0.7, 0.45]
+        assert not fail_row["ok"]
+    print("deck/shield log OK")
+
+
+def test_toggle_and_rotation():
+    with tempfile.TemporaryDirectory() as tmp:
+        with patch.object(m, "EXE_DIR", tmp):
+            m._PAD_LOG_ENABLED = False
+            m._pad_log("deck_input", action="press", key="np_6", ok=True)
+            assert read_log(tmp) == []
+            m._PAD_LOG_ENABLED = True
+            big = Path(tmp) / "input_diagnostics.jsonl"
+            big.write_bytes(b"x" * (5 * 1024 * 1024 + 1))
+            m._pad_log("exception", error="boom", where="test")
+            assert (Path(tmp) / "input_diagnostics.jsonl.1").exists()
+            rows = read_log(tmp)
+            assert rows[0]["type"] == "exception" and rows[0]["error"] == "boom"
+    m._PAD_LOG_ENABLED = True
+    print("toggle/rotation OK")
+
+
+if __name__ == "__main__":
+    test_deck_and_shield_log()
+    test_toggle_and_rotation()
+    print("ALL PAD LOG TESTS PASS")

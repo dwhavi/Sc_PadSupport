@@ -22,17 +22,17 @@ with tempfile.TemporaryDirectory() as tmp, patch.object(m,'EXE_DIR',tmp), sync_p
   return r.fulfill(content_type='text/html',body=(D/'control_deck.html').read_text())
  page.route('http://deck.test/**',route);page.goto('http://deck.test/');page.wait_for_selector('#settingsOpen')
  page.locator('#settingsOpen').click();page.wait_for_selector('#keyDialog[open]')
- page.locator('#keySection').select_option('3');page.locator('[data-setting-id="wheel-power"]').click()
+ page.locator('#keySection').select_option('4');page.locator('[data-setting-id="wheel-power"]').click()
  assert page.locator('#keyMain').is_enabled() and page.locator('#keySave').is_enabled()
  assert '공유' in page.locator('#keyMessage').inner_text()
  page.locator('#keyMain').select_option('u');page.locator('#keySave').click()
  page.wait_for_function("document.getElementById('keyMessage').textContent.includes('PC에 저장')")
  assert m._read_key_overrides()['power-all']['keys']=='u'
- page.locator('#keySection').select_option('4');page.locator('[data-setting-id="power-all"]').click()
+ page.locator('#keySection').select_option('5');page.locator('[data-setting-id="power-all"]').click()
  assert page.locator('#keyMain').input_value()=='u'
  page.locator('#keyMain').select_option('f5');page.locator('#keySave').click()
  page.wait_for_function("document.getElementById('keyMessage').textContent.includes('PC에 저장')")
- page.locator('#keySection').select_option('3');page.locator('[data-setting-id="wheel-power"]').click()
+ page.locator('#keySection').select_option('4');page.locator('[data-setting-id="wheel-power"]').click()
  assert page.locator('#keyMain').input_value()=='f5'
  page.screenshot(path=str(O/'tablet-shared-setting.png'))
  page.set_viewport_size({'width':390,'height':844})
@@ -41,7 +41,7 @@ with tempfile.TemporaryDirectory() as tmp, patch.object(m,'EXE_DIR',tmp), sync_p
  page.locator('#keyClose').click();page.reload();page.wait_for_selector('#flightPanel button')
  assert not page.locator('#flightPanel [data-id="power-all"]').is_disabled()
  assert not page.locator('#flightPanel [data-id="power-engine"]').is_disabled()
- page.locator('#settingsOpen').click();page.locator('#keySection').select_option('3');page.locator('[data-setting-id="wheel-power"]').click()
+ page.locator('#settingsOpen').click();page.locator('#keySection').select_option('4');page.locator('[data-setting-id="wheel-power"]').click()
  page.locator('#keyReset').click();page.wait_for_function("document.getElementById('keyMessage').textContent.includes('지웠습니다')")
  assert 'power-all' not in m._read_key_overrides()
  assert not errors,errors

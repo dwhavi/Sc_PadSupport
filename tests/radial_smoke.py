@@ -48,7 +48,7 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
  assert not page.locator('#seqBar').is_visible()
  page.set_viewport_size({'width':390,'height':844});page.wait_for_timeout(100)
  assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
- page.locator('#settingsOpen').click();page.locator('#keySection').select_option('3')
+ page.locator('#settingsOpen').click();page.locator('#keySection').select_option('4')
  page.locator('[data-setting-id="launch-seq"]').click()
  assert page.locator('#seqSteps input[data-step]').count()==3
  assert not page.locator('#keyMain').is_visible()

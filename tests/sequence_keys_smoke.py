@@ -22,7 +22,7 @@ with tempfile.TemporaryDirectory() as tmp, patch.object(m,'EXE_DIR',tmp), sync_p
   return r.fulfill(content_type='text/html',body=(D/'control_deck.html').read_text())
  page.route('http://deck.test/**',route);page.goto('http://deck.test/');page.wait_for_selector('#settingsOpen')
  page.locator('#settingsOpen').click();page.wait_for_selector('#keyDialog[open]')
- page.locator('#keySection').select_option('3')
+ page.locator('#keySection').select_option('4')
  page.locator('[data-setting-id="launch-seq"]').click()
  assert page.locator('#keySave').is_enabled() # editable even when XML is absent
  rows=page.locator('#seqSteps .step-row')
@@ -40,7 +40,7 @@ with tempfile.TemporaryDirectory() as tmp, patch.object(m,'EXE_DIR',tmp), sync_p
  assert b['steps'][0]['delay_ms']==2500
  page.screenshot(path=str(O/'tablet-sequence-keys.png'))
  page.locator('#keyClose').click();page.reload();page.locator('#settingsOpen').click()
- page.locator('#keySection').select_option('3');page.locator('[data-setting-id="launch-seq"]').click()
+ page.locator('#keySection').select_option('4');page.locator('[data-setting-id="launch-seq"]').click()
  assert rows.nth(0).locator('select').input_value()=='f5'
  assert rows.nth(0).locator('input[value="lalt"]').is_checked()
  page.set_viewport_size({'width':390,'height':844})

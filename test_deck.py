@@ -444,7 +444,7 @@ class DeckTests(unittest.TestCase):
             m._trace_input(vk=165,scan=56,flags=9,result=1)
             p=Path(self.tmp.name)/'input_diagnostics.jsonl'
             self.assertEqual(json.loads(p.read_text())['scan'],56)
-            p.write_text('x'*(256*1024+1))
+            p.write_text('x'*(5*1024*1024+1))
             m._trace_input(vk=165,result=0)
             self.assertTrue(Path(str(p)+'.1').exists())
             self.assertLess(p.stat().st_size,1024)

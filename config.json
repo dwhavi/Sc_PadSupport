@@ -33,5 +33,6 @@
   "telemetry_enabled": true,
   "telemetry_passphrase": "",
   "telemetry_host": "127.0.0.1",
-  "telemetry_port": 2942
+  "telemetry_port": 2942,
+  "pad_input_log_enabled": true
 }
