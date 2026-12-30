@@ -107,6 +107,7 @@ def test_html_structure():
     for marker in ['id="zone-front"', 'id="zone-back"', 'id="zone-left"',
                    'id="zone-right"', 'id="zone-reset"',
                    'id="shieldFocusStatus"', "sfTap", "sfAxis", "sfReset",
+                   "sfBlocked", "bubble_shield", "key_unbound",
                    "버블 실드 — 방향 집중 없음", "최대 2단계는 가정",
                    "450", "400"]:
         assert marker in HTML, marker
@@ -125,10 +126,15 @@ def test_js_logic():
 const S = {shieldFocus:{front:0,right:0,back:0,left:0},
            shieldFaceCount:4, shieldMsg:'', tlm:null};
 const sent = [];
+const blocked = [];
+let UNBOUND = false;
 const KEYS = {'shield-front':'np_8','shield-back':'np_2',
   'shield-left':'np_4','shield-right':'np_6','shield-reset':'np_5'};
-function layoutButton(id){ return {id, keys:KEYS[id], unbound:false}; }
+function layoutButton(id){
+  return UNBOUND ? {id, keys:null, unbound:true}
+                 : {id, keys:KEYS[id], unbound:false}; }
 function sendInput(type,key){ sent.push(key); }
+function post(path, body){ blocked.push(body.log); }
 const zoneStub = () => ({classList:{toggle(){}}, querySelector:()=>null});
 global.document = {getElementById:(id)=> id==='shieldFocusStatus'
   ? {textContent:'', innerHTML:''} : zoneStub()};
@@ -155,17 +161,31 @@ assert.deepStrictEqual(S.shieldFocus, {front:1,right:-1,back:1,left:-1});
 assert.strictEqual(sfAxis('back'), true);
 assert.deepStrictEqual(S.shieldFocus, {front:2,right:-2,back:2,left:-2});
 assert.strictEqual(sfAxis('front'), false);
-// 버블 실드: 탭/리셋 비활성, 키 안 나감
+// 버블 실드: 탭/리셋 비활성, 키 안 나감. 대신 막힌 사유가 로그로 나감
 sfReset(); const n = sent.length;
 S.shieldFaceCount = 1;
 assert.strictEqual(sfTap('front'), false);
 sfReset();
 assert.strictEqual(sent.length, n);
-// 2면 실드: 전/후만, 좌현 탭 무시
+assert.deepStrictEqual(blocked.slice(-2).map(b => b.reason),
+  ['bubble_shield', 'bubble_shield']);
+assert.strictEqual(blocked[blocked.length-1].face_count, 1);
+// 2면 실드: 전/후만, 좌현 탭은 막힌 사유 기록
 S.shieldFaceCount = 2;
 assert.strictEqual(sfTap('left'), false);
+assert.strictEqual(blocked[blocked.length-1].reason, 'inactive_dir_2face');
 assert.strictEqual(sfTap('front'), true);
 assert.deepStrictEqual(S.shieldFocus, {front:1,right:0,back:-1,left:0});
+// 키 미지정: 탭/축/리셋 모두 key_unbound 기록, 키 안 나감
+S.shieldFaceCount = 4; UNBOUND = true;
+const n2 = sent.length;
+assert.strictEqual(sfTap('front'), false);
+assert.strictEqual(sfAxis('front'), false);
+sfReset();
+assert.strictEqual(sent.length, n2);
+assert.deepStrictEqual(blocked.slice(-3).map(b => b.reason),
+  ['key_unbound', 'key_unbound', 'key_unbound']);
+UNBOUND = false;
 console.log('js logic OK');
 """
     with tempfile.TemporaryDirectory() as tmp:

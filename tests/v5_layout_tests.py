@@ -135,8 +135,31 @@ def test_button_sizes_not_below_v5():
     print("sizes OK")
 
 
+def test_key_setting_groups_match_deck():
+    # 키 설정 카테고리는 현재 덱 구조(일반 비행/작업/실드)를 따른다.
+    for name in ["일반 비행 — 이착륙·전원·모드", "일반 비행 — 출발·착륙",
+                 "일반 비행 — 일반·출입", "작업 — 전력 배분",
+                 "작업 — 채굴", "실드 집중"]:
+        assert name in HTML, name
+    for gone in ["최상단 전력 배분", "공통 바로가기"]:
+        assert gone not in HTML, gone
+    # settingGroups 의 pick 목록 + power/shield 버튼이 덱 버튼 전부를 덮고
+    # 휠 별칭은 설정에 없다.
+    groups_src = HTML.split("function settingGroups()")[1] \
+        .split("function sourceLabel")[0]
+    picked = set(re.findall(r"'([a-z0-9\-]+)'", groups_src))
+    picked |= {b["id"] for b in LAYOUT.get("power_buttons") or []}
+    picked |= {b["id"] for b in LAYOUT.get("shield_buttons") or []}
+    placed = deck_button_ids() - {"mining-auto"}
+    assert placed <= picked, f"키 설정에 없는 덱 버튼: {placed - picked}"
+    assert not (ALIAS_ONLY & picked - {"wheel-power", "wheel-engine"}) \
+        or "b.id !== 'wheel-power'" in groups_src
+    print("key setting groups OK")
+
+
 if __name__ == "__main__":
     test_action_inventory()
+    test_key_setting_groups_match_deck()
     test_v5_structure()
     test_power_distribution_minus_plus_only()
     test_tab_rule()

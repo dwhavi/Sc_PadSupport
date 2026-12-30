@@ -763,8 +763,9 @@ def _trace_input(**record):
             stamp = time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime(now))
             stamp += f".{int(now % 1 * 1000):03d}"
             with open(path, "a", encoding="utf-8") as f:
-                f.write(json.dumps(dict(time=stamp, **record), ensure_ascii=False) + "\n")
-    except OSError:
+                f.write(json.dumps(dict(time=stamp, **record),
+                                   ensure_ascii=False, default=str) + "\n")
+    except (OSError, TypeError, ValueError):
         pass  # Diagnostics must not prevent a release event.
 
 
@@ -1753,7 +1754,8 @@ def create_app(state, cfg, telemetry=None):
                        "button_label": matched.get("label") if matched else None}
                 meta = body.log if isinstance(body.log, dict) else {}
                 shield_meta = {k: meta[k] for k in
-                               ("shield_dir", "gesture", "focus_before", "focus_after")
+                               ("shield_dir", "gesture", "focus_before",
+                                "focus_after", "reason", "face_count")
                                if k in meta}
                 if shield_meta or (matched and str(matched.get("id", "")).startswith("shield-")):
                     snap = {}
@@ -1769,6 +1771,15 @@ def create_app(state, cfg, telemetry=None):
                                      "vehicle_class_name": st.get("vehicle_class_name"),
                                      "mode": st.get("mode")}
                 _pad_log("deck_input", **rec)
+            if action == "log":
+                # 프런트엔드에서 막힌 시도 기록 전용 (실드 링 탭이 버블
+                # 실드/키 미지정으로 서버 호출 없이 끝나는 경우). 키 전송은
+                # 하지 않고 사유만 남긴다. 게임 포커스 검사도 적용하지 않는다.
+                meta = body.log if isinstance(body.log, dict) else {}
+                reason = str(meta.get("reason") or "blocked")[:80]
+                action = "shield_blocked"
+                _log_input(False, reason)
+                return {"ok": True, "msg": "기록됨"}
             if action not in ("up", "release", "refresh") \
                     and cfg.get("only_when_game_focused", True) \
                     and not _game_focused():

@@ -22,6 +22,7 @@ with tempfile.TemporaryDirectory() as tmp, patch.object(m,'EXE_DIR',tmp), sync_p
   return r.fulfill(content_type='text/html',body=(D/'control_deck.html').read_text())
  page.route('http://deck.test/**',route);page.goto('http://deck.test/');page.wait_for_selector('#settingsOpen')
  page.locator('#settingsOpen').click();page.wait_for_selector('#keyDialog[open]')
+ page.locator('#keySection').select_option('3')  # 작업 — 전력 배분
  assert page.locator('#keyList button').count()==7
  page.locator('#keyMain').select_option('f5');page.locator('#keySave').click()
  page.wait_for_function("document.getElementById('keyMessage').textContent.includes('PC에 저장')")

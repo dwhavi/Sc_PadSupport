@@ -60,9 +60,32 @@ def test_deck_and_shield_log():
             r = client.post("/api/input", headers=headers,
                             json={"type": "press", "key": "np_9"})
             assert r.status_code == 400, r.text
+            # 막힌 실드 탭 기록 전용: 키 전송 없이 사유만 남는다.
+            # 게임 포커스가 없어도 기록돼야 한다.
+            with patch.object(m, "_game_focused", return_value=False):
+                r = client.post("/api/input", headers=headers, json={
+                    "type": "log", "key": "",
+                    "log": {"shield_dir": "front", "gesture": "tap",
+                            "reason": "bubble_shield", "face_count": 1,
+                            "focus_before": {"front": 0, "right": 0,
+                                             "back": 0, "left": 0}}})
+            assert r.status_code == 200, r.text
+            r = client.post("/api/input", headers=headers, json={
+                "type": "log", "key": "",
+                "log": {"shield_dir": "reset", "gesture": "reset",
+                        "reason": "key_unbound", "face_count": 4}})
+            assert r.status_code == 200, r.text
         rows = [r for r in read_log(tmp) if r.get("type") == "deck_input"]
-        assert len(rows) == 2, rows
-        ok_row, fail_row = rows
+        assert len(rows) == 4, rows
+        ok_row, fail_row, bubble_row, unbound_row = rows
+        assert bubble_row["action"] == "shield_blocked"
+        assert not bubble_row["ok"] and bubble_row["key"] == ""
+        assert bubble_row["msg"] == "bubble_shield"
+        assert bubble_row["shield"]["reason"] == "bubble_shield"
+        assert bubble_row["shield"]["face_count"] == 1
+        assert bubble_row["shield"]["faces"] == [0.8, 0.9, 0.7, 0.45]
+        assert unbound_row["shield"]["reason"] == "key_unbound"
+        assert unbound_row["shield"]["shield_dir"] == "reset"
         assert ok_row["ok"] and ok_row["key"] == "np_6"
         assert ok_row["button_id"] == "shield-right", ok_row
         assert ok_row["shield"]["shield_dir"] == "right"

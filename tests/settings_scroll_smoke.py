@@ -1,4 +1,4 @@
-"""Touch and wheel scrolling regression for the complete ship settings list."""
+"""Touch and wheel scrolling regression for the complete flight settings list."""
 import json,sys
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
@@ -21,8 +21,8 @@ with sync_playwright() as p:
    else:return r.fulfill(content_type='text/html',body=(D/'control_deck.html').read_text())
    r.fulfill(content_type='application/json',body=json.dumps(data))
   page.route('http://deck.test/**',route);page.goto('http://deck.test/')
-  page.locator('#settingsOpen').click();page.locator('#keySection').select_option('4')
-  assert page.locator('#keyList button').count()==9
+  page.locator('#settingsOpen').click();page.locator('#keySection').select_option('0')
+  assert page.locator('#keyList button').count()==11
   lst=page.locator('#keyList');lst.scroll_into_view_if_needed()
   geom=lst.evaluate('e=>({client:e.clientHeight,scroll:e.scrollHeight,touch:getComputedStyle(e.querySelector("button")).touchAction})')
   print(width,height,geom)
@@ -40,8 +40,8 @@ with sync_playwright() as p:
   # Continue with real wheel input and verify the final item can be selected.
   page.mouse.move(box['x']+box['width']/2,box['y']+min(box['height']-15,80))
   page.mouse.wheel(0,1500);page.wait_for_timeout(400)
-  last=page.locator('[data-setting-id="wheel-engine"]')
-  last.click();assert page.locator('#keyButtonName').inner_text()=='엔진 전원'
+  last=page.locator('[data-setting-id="mobiglas"]')
+  last.click();assert page.locator('#keyButtonName').inner_text()=='모비글라스'
   page.screenshot(path=str(O/f'{width}x{height}-last-selected.png'))
   # The outer dialog must also allow reaching the editor actions on short screens.
   page.locator('#keySave').scroll_into_view_if_needed()
@@ -51,4 +51,4 @@ with sync_playwright() as p:
   assert not errors,errors
   context.close()
  browser.close()
-print('settings scroll: touch swipe on rows + wheel + last ship item selection at four viewport sizes passed')
+print('settings scroll: touch swipe on rows + wheel + last flight item selection at four viewport sizes passed')

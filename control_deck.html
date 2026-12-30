@@ -112,7 +112,9 @@
   .shield-zone:active { background:rgba(94,178,255,.16); }
   .shield-zone .focus-mark { font-size:13px; font-weight:800; color:#ffd166;
     text-shadow:0 1px 4px #000; pointer-events:none; }
-  .shield-zone.disabled { pointer-events:none; cursor:default; }
+  /* 비활성 존도 탭을 받아 막힌 사유를 로그에 남긴다 (pointer-events 유지) */
+  .shield-zone.disabled { cursor:default; }
+  .shield-zone.disabled:active { background:transparent; }
   #zone-front { left:33%; right:33%; top:0; height:24%; align-items:flex-start; padding-top:22%; }
   #zone-back { left:33%; right:33%; bottom:0; height:24%; align-items:flex-end; padding-bottom:22%; }
   #zone-left { left:0; top:33%; bottom:33%; width:24%; justify-content:flex-start; padding-left:22%; }
@@ -1062,10 +1064,40 @@ async function checkMining(){
 const K = {layout:null, selected:null, busy:false};
 const keyDialog = document.getElementById('keyDialog');
 function settingGroups() {
+  // 카테고리는 현재 덱 구조(일반 비행/작업 두 탭 + 실드 링)를 따른다.
+  // 버튼 객체는 레이아웃에서 id로 집으므로 액션 ID와 사용자 키 지정은
+  // 그대로 유지된다. 휠 전용 별칭(wheel-power/wheel-engine)은 덱에
+  // 없으므로 제외한다 (같은 액션의 power-all/power-engine으로 지정).
   const l = K.layout;
-  return [{name:'최상단 전력 배분',buttons:l.power_buttons || []},
-    {name:'실드 집중',buttons:l.shield_buttons || []},
-    {name:'공통 바로가기',buttons:l.common_buttons || []}, ...(l.pages || [])];
+  const all = [...(l.common_buttons || []), ...(l.power_buttons || []),
+    ...(l.shield_buttons || []),
+    ...(l.pages || []).flatMap(p => p.buttons || [])];
+  const byId = new Map(all.map(b => [b.id, b]));
+  const pick = ids => ids.map(id => byId.get(id)).filter(Boolean);
+  const groups = [
+    {name:'일반 비행 — 이착륙·전원·모드', buttons:pick([
+      'atc','gear','vtol','ship-light',
+      'power-all','power-engine','power-shields','power-weapons',
+      'scan-mode','doors-open','mobiglas'])},
+    {name:'일반 비행 — 출발·착륙', buttons:pick([
+      'ready','launch-seq','landing-seq','night-vision',
+      'flight-mode','starmap','escape'])},
+    {name:'일반 비행 — 일반·출입', buttons:pick([
+      'interact','inventory','cursor','chat',
+      'doors-close','doorlocks','exit-seat','flashlight'])},
+    {name:'작업 — 전력 배분', buttons:l.power_buttons || []},
+    {name:'작업 — 채굴', buttons:pick([
+      'mining-mode','ping','laser','laser-type',
+      'mining-down','mining-up','module-1','module-2','module-3',
+      'mining-light'])},
+    {name:'실드 집중', buttons:l.shield_buttons || []},
+  ];
+  // 분류에 없는 버튼이 생겨도 설정에서 사라지지 않게 마지막에 모은다.
+  const placed = new Set(groups.flatMap(g => g.buttons.map(b => b.id)));
+  const rest = all.filter(b => !placed.has(b.id)
+    && b.id !== 'wheel-power' && b.id !== 'wheel-engine');
+  if (rest.length) groups.push({name:'기타', buttons:rest});
+  return groups;
 }
 function sourceLabel(b) {
   if (b.sequence) {
@@ -1104,7 +1136,7 @@ function drawKeyEditor() {
   const isSeq=!!(b && b.sequence);
   document.getElementById('keyButtonName').textContent=b?.label || '버튼을 선택하세요';
   document.getElementById('keyCurrent').textContent=b ? '현재: '+sourceLabel(b) : '';
-  document.getElementById('keyMessage').textContent=b?.shared_setting?'전력·시스템의 같은 전원 버튼과 키를 공유합니다. 어느 쪽에서 저장해도 함께 바뀝니다.':(b?.blocked_reason || '');
+  document.getElementById('keyMessage').textContent=b?.shared_setting?'같은 액션의 전원 버튼과 키를 공유합니다. 어느 쪽에서 저장해도 함께 바뀝니다.':(b?.blocked_reason || '');
   const locked=isSeq ? (!b || !(b.steps||[]).length)
                      : (!b || !b.action || !!b.blocked_reason || !!b.xml_only);
   document.getElementById('keyMainLabel').style.display=isSeq?'none':'';
@@ -1383,6 +1415,19 @@ function sfSend(dir, gesture, focusAfter) {
     focus_after: focusAfter ? {...focusAfter} : null});
   return true;
 }
+function sfBlocked(dir, gesture, reason) {
+  // 막힌 탭도 서버 로그에 남긴다. 안 남기면 "안 눌렀다"와
+  // "눌렀지만 막혔다"를 로그로 구분할 수 없다 (2026-12-30 실게임 로그).
+  post('/api/input', {type: 'log', key: '', ms: 0, log: {
+    shield_dir: dir, gesture: gesture, reason: reason,
+    face_count: S.shieldFaceCount,
+    focus_before: {...S.shieldFocus}}}, true);
+}
+function sfInactiveReason() {
+  if (S.shieldFaceCount === 1) return 'bubble_shield';
+  if (S.shieldFaceCount === 2) return 'inactive_dir_2face';
+  return 'no_shield_faces';
+}
 let sfMsgTimer = null;
 function sfStatus(msg) {
   S.shieldMsg = msg || '';
@@ -1423,12 +1468,19 @@ function renderShieldFocus() {
 }
 function sfTap(dir) {
   const active = sfActiveDirs();
-  if (!active.includes(dir)) return false;
+  if (!active.includes(dir)) {
+    sfBlocked(dir, 'tap', sfInactiveReason());
+    if (S.shieldFaceCount === 1)
+      sfStatus('버블 실드 — 방향 집중 없음');
+    return false;
+  }
   if (!sfKeyReady(dir)) {
+    sfBlocked(dir, 'tap', 'key_unbound');
     sfStatus('키 지정 필요 — 키 설정 → 실드 집중에서 지정하세요');
     return false;
   }
   if (S.shieldFocus[dir] >= SF_MAX) {
+    sfBlocked(dir, 'tap', 'max_focus');
     sfStatus(SF_NAMES[dir] + '은 이미 최대 집중');
     return false;
   }
@@ -1441,7 +1493,11 @@ function sfTap(dir) {
     if (sides.length)
       donor = sides.sort((a, b) => S.shieldFocus[b] - S.shieldFocus[a])[0];
   }
-  if (!donor) { sfStatus('더 몰 수 없음'); return false; }
+  if (!donor) {
+    sfBlocked(dir, 'tap', 'no_donor');
+    sfStatus('더 몰 수 없음');
+    return false;
+  }
   const after = {...S.shieldFocus};
   after[dir]++; after[donor]--;
   if (!sfSend(dir, 'tap', after)) return false;
@@ -1454,17 +1510,23 @@ function sfAxis(dir) {
   const active = sfActiveDirs();
   const axis = (dir === 'front' || dir === 'back')
     ? ['front', 'back'] : ['left', 'right'];
-  if (!axis.every(d => active.includes(d))) return false;
+  if (!axis.every(d => active.includes(d))) {
+    sfBlocked(dir, 'axis', sfInactiveReason());
+    return false;
+  }
   const other = active.filter(d => !axis.includes(d));
   if (!axis.every(d => sfKeyReady(d))) {
+    sfBlocked(dir, 'axis', 'key_unbound');
     sfStatus('키 지정 필요 — 키 설정 → 실드 집중에서 지정하세요');
     return false;
   }
   if (axis.some(d => S.shieldFocus[d] >= SF_MAX)) {
+    sfBlocked(dir, 'axis', 'axis_max');
     sfStatus(axis.map(d => SF_NAMES[d]).join('·') + ' 축은 이미 최대');
     return false;
   }
   if (!other.length || other.some(d => S.shieldFocus[d] <= -SF_MAX)) {
+    sfBlocked(dir, 'axis', 'axis_floor');
     sfStatus('다른 축이 바닥이라 더 몰 수 없음');
     return false;
   }
@@ -1479,8 +1541,14 @@ function sfAxis(dir) {
   return true;
 }
 function sfReset() {
-  if (!sfActiveDirs().length) return;
+  if (!sfActiveDirs().length) {
+    sfBlocked('reset', 'reset', sfInactiveReason());
+    if (S.shieldFaceCount === 1)
+      sfStatus('버블 실드 — 방향 집중 없음');
+    return;
+  }
   if (!sfKeyReady('reset')) {
+    sfBlocked('reset', 'reset', 'key_unbound');
     sfStatus('키 지정 필요 — 키 설정 → 실드 집중에서 지정하세요');
     return;
   }

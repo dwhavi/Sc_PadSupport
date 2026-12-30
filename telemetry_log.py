@@ -15,6 +15,7 @@ config.json 키:
   telemetry_port       int   기본 2942
 """
 import json
+import math
 import os
 import threading
 import time
@@ -185,14 +186,14 @@ def extract_state(frame, types=None):
         "hull_health": _round(_get(vstate, "health")),
         "quantum_state": _enum_name(enum("QuantumTravelState"),
                                     _get(quantum, "state")),
-        "quantum_destination": _get(quantum, "destination") or None,
+        "quantum_destination": _location_name(_get(quantum, "destination")),
         "quantum_eta_s": _round(_get(quantum, "eta_seconds")),
         # instruments: proto 필드 존재 확인됨. 값 스케일(연료 비율 등)은
         # 실게임 로그로 검증 전이라 표시 쪽에서 방어적으로 해석한다.
         "speed": _round(_get(instruments, "speed")),
         "hydrogen_fuel": _round(_get(instruments, "hydrogen_fuel")),
         "quantum_fuel": _round(_get(instruments, "quantum_fuel")),
-        "radar_altitude": _round(_get(instruments, "radar_altitude")),
+        "radar_altitude": _radar_altitude(_get(instruments, "radar_altitude")),
         "boost_reserves": _round(_get(boost, "reserves")),
         "boost_engaged": _get(boost, "engaged"),
         "weapon_preset_index": _get(weapons_frame, "preset_index"),
@@ -212,9 +213,42 @@ def _cm_type_name(types, cm):
 
 def _round(value):
     try:
-        return round(float(value), 3)
+        number = float(value)
     except (TypeError, ValueError):
         return None
+    if not math.isfinite(number):
+        return None
+    return round(number, 3)
+
+
+def _location_name(obj):
+    """LocationName proto -> {id, display_name} dict. 없으면 None.
+
+    proto 객체를 그대로 상태 dict 에 담으면 json.dumps 가 TypeError 를
+    던져 스트림이 끊긴다 (2026-12-30 실게임 로그: 퀀텀 목적지 설정 시
+    2초 간격 연결 플래핑). 문자열 필드만 꺼낸다.
+    """
+    if obj is None:
+        return None
+    if isinstance(obj, str):
+        return {"id": None, "display_name": obj} if obj else None
+    loc_id = _get(obj, "id") or None
+    display = _get(obj, "display_name") or None
+    if loc_id is None and display is None:
+        return None
+    return {"id": str(loc_id) if loc_id is not None else None,
+            "display_name": str(display) if display is not None else None}
+
+
+# 우주 공간 등 레이더 고도가 없을 때 게임이 보내는 FLT_MAX 센티넬
+_RADAR_SENTINEL = 3.0e38
+
+
+def _radar_altitude(value):
+    number = _round(value)
+    if number is None or abs(number) >= _RADAR_SENTINEL:
+        return None
+    return number
 
 
 def extract_events(frame, types=None):
@@ -328,9 +362,10 @@ class TelemetryLogger:
                 stamp += f".{int(now % 1 * 1000):03d}"
                 line = dict(time=stamp, **record)
                 with open(self.log_path, "a", encoding="utf-8") as f:
-                    f.write(json.dumps(line, ensure_ascii=False) + "\n")
-        except OSError:
-            pass  # 로그 실패가 앱을 막으면 안 된다
+                    f.write(json.dumps(line, ensure_ascii=False,
+                                       default=str) + "\n")
+        except (OSError, TypeError, ValueError):
+            pass  # 로그 실패가 스트림/앱을 막으면 안 된다
 
     def start(self):
         if not self.cfg["enabled"]:

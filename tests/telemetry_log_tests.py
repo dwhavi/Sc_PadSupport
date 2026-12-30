@@ -199,8 +199,41 @@ def test_disabled():
     print("disabled OK")
 
 
+def test_destination_and_sentinel():
+    # 2026-12-30 실게임 버그: quantum destination(LocationName proto)을
+    # 그대로 담아 json.dumps TypeError -> 연결 플래핑. 문자열만 추출해야 한다.
+    from types import SimpleNamespace as NS
+    dest = NS(id="loc-1", display_name="Port Tressler")
+    frame = NS(actor=None, weapons=None, game=None, vehicle=NS(state=NS(
+        flight=NS(state=None, instruments=NS(
+            speed=100.0, hydrogen_fuel=0.5, quantum_fuel=None,
+            radar_altitude=3.4028234663852886e+38, boost=None)),
+        doors=None, master_mode=None, power=None, shields=None,
+        annunciators=None, name="Hull B", class_name="MISC_Hull_B",
+        manufacturer=None, type=None, lights_enabled=True, health=1.0,
+        quantum_travel=NS(state=None, destination=dest, eta_seconds=60.0))))
+    state = tl.extract_state(frame, types=None)
+    assert state["quantum_destination"] == {
+        "id": "loc-1", "display_name": "Port Tressler"}, state
+    json.dumps(state)  # 직렬화 가능해야 한다
+    # FLT_MAX 센티넬은 없음(None)으로
+    assert state["radar_altitude"] is None, state
+    assert tl._radar_altitude(123.456) == 123.456
+    assert tl._radar_altitude(float("inf")) is None
+    assert tl._location_name(None) is None
+    assert tl._location_name(NS(id="", display_name="")) is None
+    # write() 는 직렬화 불가 값이 섞여도 예외를 던지지 않는다
+    with tempfile.TemporaryDirectory() as tmp:
+        logger = tl.TelemetryLogger({"telemetry_enabled": False}, tmp)
+        logger.write({"type": "state", "changed": {"x": object()}})
+        lines = open(os.path.join(tmp, tl.LOG_NAME), encoding="utf-8").read()
+        assert '"state"' in lines, lines
+    print("destination/sentinel OK")
+
+
 if __name__ == "__main__":
     test_config()
+    test_destination_and_sentinel()
     test_extract_and_diff()
     test_disabled()
     test_missing_grpc_degrades()

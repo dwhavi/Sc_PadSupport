@@ -69,7 +69,12 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
         "document.getElementById('shieldFocusStatus').textContent.includes('균등')")
 
     def sent_keys():
-        return [x[1]['key'] for x in requests if '/api/input' in x[0]]
+        return [x[1]['key'] for x in requests
+                if '/api/input' in x[0] and x[1].get('type') != 'log']
+
+    def blocked_logs():
+        return [x[1]['log'] for x in requests
+                if '/api/input' in x[0] and x[1].get('type') == 'log']
 
     def tap_zone(zone):
         box = page.locator(zone).bounding_box()
@@ -109,6 +114,10 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
     n = len(sent_keys())
     tap_zone('#zone-front')
     assert len(sent_keys()) == n, sent_keys()
+    # 키는 안 나가지만 막힌 사유가 로그 요청으로 남는다
+    logs = blocked_logs()
+    assert logs and logs[-1]['reason'] == 'bubble_shield', logs
+    assert logs[-1]['shield_dir'] == 'front' and logs[-1]['face_count'] == 1
 
     assert not errors, errors
     b.close()
