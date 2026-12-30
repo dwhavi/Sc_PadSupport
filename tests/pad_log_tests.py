@@ -112,7 +112,55 @@ def test_toggle_and_rotation():
     print("toggle/rotation OK")
 
 
+def test_options_endpoint():
+    with tempfile.TemporaryDirectory() as tmp:
+        cfg = dict(m.DEFAULTS, pairing_code="123456",
+                   pad_input_log_enabled=True, telemetry_enabled=True,
+                   only_when_game_focused=True, custom_key="keep")
+        # 기존 config 파일의 다른 키가 덮이지 않아야 한다
+        Path(tmp, "config.json").write_text(json.dumps(
+            {"pairing_code": "123456", "custom_key": "keep"}))
+        client = TestClient(m.create_app(
+            m.ScanState({}, {}, {}, {}), cfg, telemetry=FakeTelemetry()))
+        headers = {"X-Pairing-Code": "123456"}
+        with patch.object(m, "EXE_DIR", tmp):
+            r = client.get("/api/options", headers=headers)
+            assert r.status_code == 200, r.text
+            assert r.json()["options"] == {
+                "pad_input_log_enabled": True, "telemetry_enabled": True,
+                "only_when_game_focused": True}, r.json()
+            r = client.post("/api/options", headers=headers, json={
+                "key": "pad_input_log_enabled", "enabled": False})
+            assert r.status_code == 200 and r.json()["enabled"] is False
+            assert m._PAD_LOG_ENABLED is False
+            saved = json.loads(Path(tmp, "config.json").read_text())
+            assert saved["pad_input_log_enabled"] is False
+            assert saved["custom_key"] == "keep", saved
+            # 꺼진 동안은 로그가 남지 않는다
+            m._pad_log("deck_input", action="press", key="np_6", ok=True)
+            rows = read_log(tmp)
+            assert [x.get("type") for x in rows] == ["pad_log_toggle"], rows
+            r = client.post("/api/options", headers=headers, json={
+                "key": "telemetry_enabled", "enabled": False})
+            assert r.status_code == 200
+            r = client.post("/api/options", headers=headers, json={
+                "key": "only_when_game_focused", "enabled": False})
+            assert r.status_code == 200
+            assert cfg["only_when_game_focused"] is False
+            r = client.post("/api/options", headers=headers, json={
+                "key": "pairing_code", "enabled": False})
+            assert r.status_code == 400, r.text
+            r = client.post("/api/options", headers=headers, json={
+                "key": "pad_input_log_enabled", "enabled": True})
+            assert r.status_code == 200 and m._PAD_LOG_ENABLED is True
+            r = client.get("/api/options")
+            assert r.status_code == 401, r.text
+    m._PAD_LOG_ENABLED = True
+    print("options endpoint OK")
+
+
 if __name__ == "__main__":
     test_deck_and_shield_log()
     test_toggle_and_rotation()
+    test_options_endpoint()
     print("ALL PAD LOG TESTS PASS")

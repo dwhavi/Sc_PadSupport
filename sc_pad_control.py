@@ -1562,6 +1562,10 @@ def create_app(state, cfg, telemetry=None):
         enabled: bool
         interval_ms: StrictInt = 5000
 
+    class OptionRequest(BaseModel):
+        key: str
+        enabled: bool
+
     class SeqRequest(BaseModel):
         button_id: str
 
@@ -1823,6 +1827,67 @@ def create_app(state, cfg, telemetry=None):
             ok, msg = _send_input(action, body.key, body.ms)
             _log_input(ok, msg)
             return JSONResponse({"ok": ok, "msg": msg}, status_code=200 if ok else 400)
+
+    # 옵션 화면에서 바꿀 수 있는 config 값 (전부 bool 토글).
+    # telemetry_enabled 는 로거 시작 시 읽으므로 재시작 후 적용된다.
+    _OPTION_KEYS = ("pad_input_log_enabled", "telemetry_enabled",
+                    "only_when_game_focused")
+
+    def _save_config_key(key, value):
+        """config.json 의 한 키만 바꿔 저장. 다른 키는 덮지 않는다."""
+        path = os.path.join(EXE_DIR, "config.json")
+        data = {}
+        try:
+            with open(path, encoding="utf-8") as f:
+                loaded = json.load(f)
+            if isinstance(loaded, dict):
+                data = loaded
+        except (OSError, ValueError):
+            data = dict(cfg)
+        data[key] = value
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False, indent=2)
+
+    @app.get("/api/options")
+    def options_status(request: Request):
+        deny = _check_pair(request)
+        if deny is not None:
+            return deny
+        return {"ok": True, "options": {
+            "pad_input_log_enabled": bool(_PAD_LOG_ENABLED),
+            "telemetry_enabled": bool(cfg.get("telemetry_enabled", True)),
+            "only_when_game_focused":
+                bool(cfg.get("only_when_game_focused", True))}}
+
+    @app.post("/api/options")
+    def options_toggle(body: OptionRequest, request: Request):
+        """옵션 토글. config.json 에 저장해 재시작해도 유지한다."""
+        deny = _check_pair(request)
+        if deny is not None:
+            return deny
+        if body.key not in _OPTION_KEYS:
+            return JSONResponse({"ok": False, "msg": "알 수 없는 옵션"},
+                                status_code=400)
+        global _PAD_LOG_ENABLED
+        enabled = bool(body.enabled)
+        try:
+            _save_config_key(body.key, enabled)
+        except OSError:
+            return JSONResponse(
+                {"ok": False,
+                 "msg": "PC 설정 저장 실패 · 쓰기 가능한 폴더를 확인하세요"},
+                status_code=500)
+        cfg[body.key] = enabled
+        if body.key == "pad_input_log_enabled":
+            # 끄기 직전/켜기 직후 상태가 로그 자체에 남게 순서 조정:
+            # 켤 때는 먼저 켜고 기록, 끌 때는 기록 후 끈다.
+            if enabled:
+                _PAD_LOG_ENABLED = True
+                _pad_log("pad_log_toggle", enabled=True)
+            else:
+                _pad_log("pad_log_toggle", enabled=False)
+                _PAD_LOG_ENABLED = False
+        return {"ok": True, "key": body.key, "enabled": enabled}
 
     @app.get("/api/mining-scan")
     def mining_status(request: Request):

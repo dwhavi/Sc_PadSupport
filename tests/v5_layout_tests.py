@@ -75,8 +75,15 @@ def test_v5_structure():
     for marker in ['id="tlmStrip"', 'id="shipCard"', 'id="shipViewer"',
                    'id="annGrid"', 'id="weaponList"', 'id="tabs"',
                    'id="tabFlight"', 'id="tabWork"', 'id="flightPanel"',
-                   'id="workPanel"', '일반 비행', '작업 (전투·샐비지·채광)']:
+                   'id="workPanel"', '일반 비행', '작업 (전투·샐비지·채광)',
+                   'id="toast"', 'id="padLogToggle"', 'id="optionValues"',
+                   'data-option="pad_input_log_enabled"',
+                   'data-option="telemetry_enabled"',
+                   'data-option="only_when_game_focused"',
+                   '>옵션</button>']:
         assert marker in HTML, marker
+    # 하단 로그 영역은 제거됐다 (실패만 토스트로)
+    assert 'id="log"' not in HTML and '#log' not in HTML
     # 휠과 탭-오버레이는 제거됐다
     for gone in ["wheelPanel", "buildWheel", "shipOverlay", "powerTop",
                  'id="common"', "ship-fit", "mining-only"]:
