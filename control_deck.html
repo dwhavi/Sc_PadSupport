@@ -79,8 +79,27 @@
   #shipCard { overflow-y:auto; touch-action:pan-y; }
   #controlCard { display:flex; flex-direction:column; overflow:hidden; }
   .tab-panel { flex:1; min-height:0; overflow-y:auto; touch-action:pan-y;
-    padding-right:2px; }
+    /* 우측 커스텀 스크롤 핸들 자리 */
+    padding-right:22px; overscroll-behavior:contain;
+    -webkit-overflow-scrolling:touch;
+    /* 모바일 브라우저는 네이티브 스크롤바 너비 지정을 무시하고 얇은
+       오버레이 바만 보여주므로, 잡을 수 있는 핸들을 직접 그린다. */
+    scrollbar-width:none; }
+  .tab-panel::-webkit-scrollbar { display:none; }
   .tab-panel[hidden] { display:none; }
+  #deckScrollbar { position:absolute; right:2px; width:28px; z-index:6;
+    border-radius:14px; touch-action:none; cursor:pointer;
+    background:linear-gradient(90deg,transparent 11px,rgba(46,127,184,.22) 11px,
+      rgba(46,127,184,.22) 19px,transparent 19px); }
+  #deckScrollbar[hidden] { display:none; }
+  #deckScrollThumb { position:absolute; left:0; right:0; min-height:56px;
+    border-radius:14px;
+    background:linear-gradient(90deg,transparent 7px,#2e7fb8 7px,#2e7fb8 21px,
+      transparent 21px); }
+  #deckScrollbar:active #deckScrollThumb {
+    background:linear-gradient(90deg,transparent 7px,#46c8e6 7px,#46c8e6 21px,
+      transparent 21px); }
+  .tab-panel select,.tab-panel input,#miningBar button { touch-action:pan-y; }
 
   /* 함선 뷰어 + 실드 링 */
   #shipClass { font-size:11px; color:var(--dim); margin:-6px 0 4px;
@@ -187,7 +206,10 @@
     min-height:102px; border-radius:13px; padding:13px 6px 11px;
     display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px;
     background:linear-gradient(165deg,#0d2033 0%,#0a1a28 55%,#071320 100%);
-    border:1.5px solid var(--line); color:var(--cyan-pale); touch-action:none;
+    border:1.5px solid var(--line); color:var(--cyan-pale);
+    /* pan-y: 버튼 위에서 드래그해도 패널이 스크롤된다. 탭/스크롤 구분은
+       bindButton의 이동 임계값이 맡는다 (none이면 드래그가 막힌다). */
+    touch-action:pan-y;
     box-shadow:inset 0 1px 0 rgba(160,220,255,.07),0 8px 18px rgba(0,0,0,.35);
     transition:border-color .12s,box-shadow .12s,transform .06s; }
   .btn::before { content:""; position:absolute; top:0; left:18%; right:18%; height:2px;
@@ -523,6 +545,7 @@
     </nav>
     <div class="tab-panel" id="flightPanel"></div>
     <div class="tab-panel" id="workPanel" hidden></div>
+    <div id="deckScrollbar" hidden aria-hidden="true"><div id="deckScrollThumb"></div></div>
   </section>
 </div>
 <div id="seqBar" role="status"><span id="seqText"></span><button id="seqCancel" type="button">중단</button></div>
@@ -689,7 +712,61 @@ function showTab(name, manual) {
   document.getElementById('workPanel').hidden = name !== 'work';
   updateAutoBadge();
   updateMiningUI();
+  requestAnimationFrame(syncDeckScrollbar);
 }
+
+/* 우측 커스텀 스크롤 핸들: 보이는 패널의 스크롤 위치를 따라가고,
+   핸들을 끌거나 트랙을 탭하면 그 위치로 이동한다. */
+function activePanel() {
+  return document.getElementById(S.tab === 'work' ? 'workPanel' : 'flightPanel');
+}
+function syncDeckScrollbar() {
+  const bar = document.getElementById('deckScrollbar');
+  const thumb = document.getElementById('deckScrollThumb');
+  const panel = activePanel();
+  if (!bar || !panel) return;
+  const max = panel.scrollHeight - panel.clientHeight;
+  if (max <= 0) { bar.hidden = true; return; }
+  bar.hidden = false;
+  bar.style.top = panel.offsetTop + 'px';
+  bar.style.height = panel.clientHeight + 'px';
+  const thumbH = Math.max(56,
+    panel.clientHeight * panel.clientHeight / panel.scrollHeight);
+  thumb.style.height = thumbH + 'px';
+  thumb.style.top = ((panel.clientHeight - thumbH) *
+    (panel.scrollTop / max)) + 'px';
+}
+(function bindDeckScrollbar() {
+  const bar = document.getElementById('deckScrollbar');
+  if (!bar) return;
+  ['flightPanel', 'workPanel'].forEach(id =>
+    document.getElementById(id).addEventListener('scroll',
+      syncDeckScrollbar, {passive: true}));
+  window.addEventListener('resize', syncDeckScrollbar);
+  let drag = null;
+  bar.addEventListener('pointerdown', e => {
+    e.preventDefault();
+    const panel = activePanel();
+    const max = panel.scrollHeight - panel.clientHeight;
+    if (max <= 0) return;
+    try { bar.setPointerCapture(e.pointerId); } catch (err) {}
+    const rect = bar.getBoundingClientRect();
+    const thumbH = document.getElementById('deckScrollThumb').offsetHeight;
+    // 트랙 탭: 그 위치로 점프한 뒤 이어서 끌 수 있게 한다
+    const ratio = Math.min(1, Math.max(0,
+      (e.clientY - rect.top - thumbH / 2) / (rect.height - thumbH)));
+    panel.scrollTop = ratio * max;
+    drag = {id: e.pointerId, startY: e.clientY, startTop: panel.scrollTop,
+      scale: max / (rect.height - thumbH)};
+  });
+  bar.addEventListener('pointermove', e => {
+    if (!drag || e.pointerId !== drag.id) return;
+    activePanel().scrollTop =
+      drag.startTop + (e.clientY - drag.startY) * drag.scale;
+  });
+  ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(ev =>
+    bar.addEventListener(ev, () => { drag = null; }));
+})();
 function render() {
   S.releases.forEach(fn => window.removeEventListener('deckrelease', fn));
   S.releases = [];
@@ -852,7 +929,7 @@ function makeAutoScanButton() {
     + '<span class="lbl">자동 스캔</span>'
     + '<span class="s" id="miningLampText">' + (miningRunning ? 'ON' : 'OFF') + '</span>'
     + '<span class="key">LOCAL · 화면 읽기</span>';
-  el.addEventListener('pointerdown', e => { e.preventDefault(); toggleMining(); });
+  bindDeckAction(el, () => toggleMining());
   return el;
 }
 
@@ -943,6 +1020,32 @@ function iconFor(b) {
   return ico;
 }
 
+/* 드래그 스크롤과 탭 구분: 터치는 이동 임계값을 넘으면 스크롤로 보고
+   입력을 보내지 않는다. 마우스는 기존대로 누르는 즉시 실행한다. */
+const DRAG_SCROLL_THRESHOLD = 12;  // px
+const HOLD_START_DELAY = 160;      // ms, 홀드 버튼이 스크롤 드래그와 겹치지 않게
+function movedPastThreshold(p, e) {
+  return Math.hypot(e.clientX - p.x, e.clientY - p.y) > DRAG_SCROLL_THRESHOLD;
+}
+/* 시퀀스/자동 스캔처럼 한 번 실행되는 버튼용. 터치는 뗄 때 실행한다. */
+function bindDeckAction(el, fire) {
+  let pending = null;
+  el.addEventListener('pointerdown', e => {
+    e.preventDefault();
+    if (e.pointerType !== 'touch' && e.pointerType !== 'pen') { fire(); return; }
+    pending = {id: e.pointerId, x: e.clientX, y: e.clientY};
+  });
+  el.addEventListener('pointermove', e => {
+    if (pending && e.pointerId === pending.id && movedPastThreshold(pending, e))
+      pending = null;  // 스크롤 드래그: 실행 취소
+  });
+  el.addEventListener('pointerup', e => {
+    if (pending && e.pointerId === pending.id) { pending = null; fire(); }
+  });
+  ['pointercancel', 'lostpointercapture'].forEach(ev =>
+    el.addEventListener(ev, () => { pending = null; }));
+}
+
 function makeButton(b) {
   const el = document.createElement('button');
   el.type = 'button'; el.dataset.id = b.id || '';
@@ -967,9 +1070,7 @@ function makeButton(b) {
       : b.keys.toUpperCase() + (b.keys_source === 'fixed' ? ' · 고정' : b.keys_source === 'override' ? ' · 사용자' : ' · XML');
     if (b.sequence) {
       el.classList.add('caution');
-      el.addEventListener('pointerdown', e => {
-        e.preventDefault(); startSequence(b, el);
-      });
+      bindDeckAction(el, () => startSequence(b, el));
     } else if (b.mode === 'hold') {
       const hint = document.createElement('span'); hint.className = 'mode';
       hint.textContent = '누르는 동안만'; el.appendChild(hint);
@@ -981,7 +1082,7 @@ function makeButton(b) {
 
 function bindButton(el, b) {
   const key = b.keys, mode = b.mode || 'tap';
-  let holdTimer = null, holding = false;
+  let holdTimer = null, holding = false, pending = null;
   const release = () => {
     if (!holding) return;
     holding = false;
@@ -990,12 +1091,15 @@ function bindButton(el, b) {
     delete S.holds[key];
     sendInput('up', key).then(() => {});
   };
-  window.addEventListener('deckrelease', release);
+  const cancelPending = () => {
+    if (!pending) return;
+    clearTimeout(pending.timer);
+    pending = null;
+    if (!holding) el.classList.remove('active');
+  };
+  window.addEventListener('deckrelease', () => { cancelPending(); release(); });
   S.releases.push(release);
-  el.addEventListener('pointerdown', e => {
-    e.preventDefault();
-    if (holding) return;
-    try { el.setPointerCapture(e.pointerId); } catch (err) {}
+  const fireDown = () => {
     el.classList.add('active');
     if (mode === 'hold') {
       holding = true;
@@ -1009,9 +1113,45 @@ function bindButton(el, b) {
       sendInput('press', key);
       setTimeout(() => el.classList.remove('active'), 260);
     }
+  };
+  el.addEventListener('pointerdown', e => {
+    e.preventDefault();
+    if (holding || pending) return;
+    el.classList.add('active');  // 입력 전에도 눌림 표시는 즉시
+    if (e.pointerType !== 'touch' && e.pointerType !== 'pen') {
+      try { el.setPointerCapture(e.pointerId); } catch (err) {}
+      fireDown();
+      return;
+    }
+    // 터치/펜: 스크롤 드래그인지 먼저 가린다. 캡처하면 네이티브
+    // 스크롤이 막히므로 터치에는 setPointerCapture를 걸지 않는다.
+    pending = {id: e.pointerId, x: e.clientX, y: e.clientY, timer: null};
+    if (mode === 'hold') {
+      pending.timer = setTimeout(() => {
+        if (pending) { pending = null; fireDown(); }
+      }, HOLD_START_DELAY);
+    }
   });
-  ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(ev =>
-    el.addEventListener(ev, release));
+  el.addEventListener('pointermove', e => {
+    if (pending && e.pointerId === pending.id && movedPastThreshold(pending, e))
+      cancelPending();  // 스크롤 드래그: 입력 취소, 스크롤은 브라우저가 맡는다
+  });
+  el.addEventListener('pointerup', e => {
+    if (pending && e.pointerId === pending.id) {
+      cancelPending();
+      if (mode === 'hold') {
+        // 짧은 탭도 down/up 쌍으로 보낸다 (즉시 up이면 게임이 놓칠 수 있다)
+        fireDown();
+        setTimeout(release, 120);
+      } else {
+        fireDown();
+      }
+      return;
+    }
+    release();
+  });
+  ['pointercancel', 'lostpointercapture'].forEach(ev =>
+    el.addEventListener(ev, () => { cancelPending(); release(); }));
 }
 
 function esc(s) {
