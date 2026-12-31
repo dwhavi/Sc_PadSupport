@@ -73,15 +73,78 @@ def _data_path(name):
     return p if os.path.exists(p) else None
 
 
+# 사용자가 직접 넣는 값. 메모리 cfg가 오래됐거나(실행 중 config.json을
+# 고친 경우) 비어 있어도 저장 때 기존 파일 값을 지우지 않는다.
+_PROTECTED_CONFIG_KEYS = ("telemetry_passphrase", "pairing_code",
+                          "actionmaps_path")
+_CONFIG_BACKED_UP = set()  # (path, mtime, size) — 같은 깨진 파일 반복 백업 방지
+
+
+def _read_config_dict(path):
+    """config JSON을 dict로 읽는다. 실패하면 None. BOM(메모장 저장) 허용."""
+    try:
+        with open(path, "r", encoding="utf-8-sig") as f:
+            data = json.load(f)
+    except (OSError, ValueError):
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def _salvage_protected_config(path):
+    """깨진 config에서도 보호 키 값만 정규식으로 건져낸다."""
+    try:
+        with open(path, "r", encoding="utf-8-sig", errors="replace") as f:
+            raw = f.read()
+    except OSError:
+        return {}
+    found = {}
+    for key in _PROTECTED_CONFIG_KEYS:
+        m = re.search(r'"%s"\s*:\s*"([^"]*)"' % re.escape(key), raw)
+        if m and m.group(1):
+            found[key] = m.group(1)
+    return found
+
+
+def _backup_broken_config(path):
+    """읽을 수 없는 config 원본을 .bak으로 남긴다 (같은 파일은 한 번만)."""
+    try:
+        st = os.stat(path)
+    except OSError:
+        return None
+    mark = (path, st.st_mtime, st.st_size)
+    if mark in _CONFIG_BACKED_UP:
+        return None
+    _CONFIG_BACKED_UP.add(mark)
+    bak = path + ".bak"
+    if os.path.exists(bak):
+        bak = "%s.%s.bak" % (path, time.strftime("%Y%m%d-%H%M%S"))
+    try:
+        import shutil
+        shutil.copyfile(path, bak)
+        print(f"[config] 읽을 수 없는 config 원본을 백업했습니다: {bak}")
+        return bak
+    except OSError:
+        return None
+
+
 def load_config():
     cfg = dict(DEFAULTS)
-    src = CONFIG_PATH if os.path.exists(CONFIG_PATH) else _data_path("config.json")
+    if os.path.exists(CONFIG_PATH):
+        data = _read_config_dict(CONFIG_PATH)
+        if data is not None:
+            cfg.update(data)
+        else:
+            # 깨진 파일: 원본 백업 + 보호 키만 건져서 기본값 위에 얹는다.
+            # 이후 save_config가 이 값들을 다시 지우지 않는다.
+            _backup_broken_config(CONFIG_PATH)
+            cfg.update(_salvage_protected_config(CONFIG_PATH))
+            print("[config] config 읽기 실패, 기본값+보호 키 복구 사용")
+        return cfg
+    src = _data_path("config.json")
     if src:
-        try:
-            with open(src, "r", encoding="utf-8") as f:
-                cfg.update(json.load(f))
-        except Exception as e:
-            print(f"[config] config 읽기 실패, 기본값 사용: {e}")
+        data = _read_config_dict(src)
+        if data is not None:
+            cfg.update(data)
     return cfg
 
 
@@ -100,9 +163,49 @@ def overlay_default_geometry(cfg, screen_w, screen_h, overlay_h=180):
     return cx, y
 
 
+def _write_config_dict(data, path=None):
+    """임시 파일에 쓰고 교체한다. 중간에 죽어도 기존 파일이 깨지지 않는다."""
+    import tempfile
+    path = path or CONFIG_PATH
+    fd, tmp = tempfile.mkstemp(prefix=".config-", suffix=".json",
+                                dir=os.path.dirname(path) or ".")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False, indent=2)
+        os.replace(tmp, path)
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
+
+
 def save_config(cfg):
-    with open(CONFIG_PATH, "w", encoding="utf-8") as f:
-        json.dump(cfg, f, ensure_ascii=False, indent=2)
+    """cfg를 저장하되 기존 파일의 사용자 입력값을 지우지 않는다.
+
+    실행 중에 config.json을 직접 고쳐 passphrase를 넣는 사용법이 있어,
+    시작 시점 메모리 cfg(빈 passphrase)로 전체를 덮으면 값이 사라졌다.
+    보호 키는 새 값이 비어 있고 기존 파일에 값이 있으면 기존 값을
+    유지하고, 파일에만 있는 키도 보존한다.
+    """
+    existing = {}
+    if os.path.exists(CONFIG_PATH):
+        existing = _read_config_dict(CONFIG_PATH)
+        if existing is None:
+            _backup_broken_config(CONFIG_PATH)
+            existing = _salvage_protected_config(CONFIG_PATH)
+    merged = dict(existing)
+    merged.update(cfg)
+    for key in _PROTECTED_CONFIG_KEYS:
+        if not merged.get(key) and existing.get(key):
+            # cfg가 비워 버린 보호 키는 기존 파일 값으로 되돌린다.
+            merged[key] = existing[key]
+    _write_config_dict(merged)
+    # 메모리 cfg도 보존된 값으로 맞춰 다음 저장에서 다시 어긋나지 않게 한다.
+    for key in _PROTECTED_CONFIG_KEYS:
+        if merged.get(key) and not cfg.get(key):
+            cfg[key] = merged[key]
 
 
 def load_data(name):
@@ -1836,17 +1939,19 @@ def create_app(state, cfg, telemetry=None):
     def _save_config_key(key, value):
         """config.json 의 한 키만 바꿔 저장. 다른 키는 덮지 않는다."""
         path = os.path.join(EXE_DIR, "config.json")
-        data = {}
-        try:
-            with open(path, encoding="utf-8") as f:
-                loaded = json.load(f)
-            if isinstance(loaded, dict):
-                data = loaded
-        except (OSError, ValueError):
-            data = dict(cfg)
+        data = _read_config_dict(path)
+        if data is None:
+            if os.path.exists(path):
+                _backup_broken_config(path)
+                data = dict(cfg)
+                # 깨진 파일에서도 보호 키는 건져서 유지한다.
+                for k, v in _salvage_protected_config(path).items():
+                    if not data.get(k):
+                        data[k] = v
+            else:
+                data = dict(cfg)
         data[key] = value
-        with open(path, "w", encoding="utf-8") as f:
-            json.dump(data, f, ensure_ascii=False, indent=2)
+        _write_config_dict(data, path)
 
     @app.get("/api/options")
     def options_status(request: Request):
