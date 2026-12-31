@@ -3122,6 +3122,68 @@ def lan_ip():
         return "알 수 없음"
 
 
+# ---------------------------------------------------------------- 단일 인스턴스
+
+_SINGLE_INSTANCE_HANDLE = None  # 뮤텍스 핸들/락 파일 객체 (프로세스 종료까지 유지)
+
+
+def _acquire_single_instance(mutex_name="Local\\Sc_PadSupport_SingleInstance",
+                             lock_path=None):
+    """이미 실행 중이면 False, 이 프로세스가 유일한 인스턴스면 True.
+
+    Windows: 이름 있는 뮤텍스. 프로세스가 비정상 종료해도 OS가 핸들을
+    닫아 뮤텍스가 풀리므로 재실행이 막히지 않는다.
+    그 외 OS(개발/테스트): flock 락 파일. 같은 이유로 stale 락이 없다.
+    SC_ALLOW_MULTI_INSTANCE=1 이면 검사를 건너뛴다 (개발용).
+    """
+    global _SINGLE_INSTANCE_HANDLE
+    if os.environ.get("SC_ALLOW_MULTI_INSTANCE"):
+        return True
+    if sys.platform == "win32":
+        import ctypes
+        kernel32 = ctypes.windll.kernel32
+        handle = kernel32.CreateMutexW(None, False, mutex_name)
+        if not handle:
+            return True  # 뮤텍스 생성 실패 시 실행을 막지 않는다
+        if kernel32.GetLastError() == 183:  # ERROR_ALREADY_EXISTS
+            kernel32.CloseHandle(handle)
+            return False
+        _SINGLE_INSTANCE_HANDLE = handle
+        return True
+    import fcntl
+    path = lock_path or os.path.join(EXE_DIR, ".sc_pad_support.lock")
+    try:
+        fh = open(path, "a+")
+    except OSError:
+        return True  # 락 파일을 못 만들면 실행을 막지 않는다
+    try:
+        fcntl.flock(fh, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        fh.close()
+        return False
+    _SINGLE_INSTANCE_HANDLE = fh
+    return True
+
+
+def _notify_already_running():
+    """두 번째 실행: 기존 창을 앞으로 가져오고, 이미 실행 중임을 알린다."""
+    msg = "SC 도우미가 이미 실행 중입니다.\n기존 창을 확인하세요."
+    print(f"[안내] {msg}")
+    if sys.platform != "win32":
+        return
+    try:
+        import ctypes
+        user32 = ctypes.windll.user32
+        hwnd = user32.FindWindowW(None, "SC 도우미")
+        if hwnd:
+            user32.ShowWindow(hwnd, 9)  # SW_RESTORE
+            user32.SetForegroundWindow(hwnd)
+        # MB_OK | MB_ICONINFORMATION | MB_SETFOREGROUND
+        user32.MessageBoxW(None, msg, "SC 도우미", 0x40 | 0x10000)
+    except Exception:
+        pass
+
+
 def _setup_windowed_logging():
     """콘솔 없는 exe: 출력을 로그 파일로 돌리고, 치명적 오류는 앱 창/로그에 표시."""
     import traceback
@@ -3163,6 +3225,9 @@ def _setup_windowed_logging():
 def main():
     global _PAD_LOG_ENABLED
     _setup_windowed_logging()
+    if not _acquire_single_instance():
+        _notify_already_running()
+        return
     cfg = load_config()
     _PAD_LOG_ENABLED = bool(cfg.get("pad_input_log_enabled", True))
     _pad_log("app_start", note="임시 패드 로그 시작 (끄기: config pad_input_log_enabled=false)")
