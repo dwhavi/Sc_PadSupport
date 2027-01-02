@@ -99,6 +99,16 @@ class ShipResolver:
         data = data or {}
         self.slugs = set(data.get("slugs") or [])
         self.overrides = dict(data.get("class_overrides") or {})
+        # slug 토큰 집합/병합 문자열 색인. class_name 토큰 순서가
+        # slug 와 반대인 경우(ANVL_Lightning_F8C)나 토큰이 붙은 경우
+        # (XIAN_KhartuAl)를 정확 일치로만 잡는다 (부분 일치는 추측이라 금지).
+        self._slug_sets = {}
+        self._slug_joined = {}
+        for slug in self.slugs:
+            toks = _merge_mk(_tokens(slug))
+            if toks:
+                self._slug_sets.setdefault(frozenset(toks), set()).add(slug)
+                self._slug_joined.setdefault("".join(toks), set()).add(slug)
         # 변형 표시명 -> slug. 토큰 집합으로 색인해 순서 차이를 흡수한다.
         self._variant_sets = {}
         for display, slug in (data.get("variants") or {}).items():
@@ -140,7 +150,17 @@ class ShipResolver:
                 cand = "-".join(cand_tokens[:end])
                 if cand in self.slugs:
                     return cand
-        # 2) 변형 표시명 토큰 집합이 class 토큰의 부분집합인 가장 긴 매칭.
+        # 1b) 순서 무관 정확 일치: 토큰 집합이 slug 와 같거나
+        #     (Lightning_F8C), 병합 문자열이 같을 때 (KhartuAl).
+        #     접미사가 붙은 경우는 아래 표시명 부분집합이 잡는다.
+        for cand_tokens in cand_lists:
+            for index, key in ((self._slug_sets, frozenset(cand_tokens)),
+                               (self._slug_joined, "".join(cand_tokens))):
+                slugs = index.get(key)
+                if slugs and len(slugs) == 1:
+                    return next(iter(slugs))
+        # 2) 표시명(기본형+변형) 토큰 집합이 class 토큰의 부분집합인
+        #    가장 긴 매칭.
         #    같은 길이로 서로 다른 slug 가 겹치면 추측하지 않고 None.
         token_set = set(stripped)
         best_len = 0
@@ -206,17 +226,20 @@ class TelemetryStateService:
 
     def _slug_for(self, class_name, vehicle_name):
         if class_name in self._slug_cache:
-            return self._slug_cache[class_name]
-        slug = self.resolver.resolve(class_name, vehicle_name)
-        self._slug_cache[class_name] = slug
+            slug = self._slug_cache[class_name]
+        else:
+            slug = self.resolver.resolve(class_name, vehicle_name)
+            self._slug_cache[class_name] = slug
+        # unknown 기록: 콜백이 늦게 붙어도(로거 시작 후 할당) 다음
+        # 업데이트에서 한 번은 남긴다.
         if slug is None and class_name \
-                and class_name not in self._unknown_seen:
+                and class_name not in self._unknown_seen \
+                and self.on_unknown_ship is not None:
             self._unknown_seen.add(class_name)
-            if self.on_unknown_ship is not None:
-                try:
-                    self.on_unknown_ship(class_name, vehicle_name)
-                except Exception:
-                    pass
+            try:
+                self.on_unknown_ship(class_name, vehicle_name)
+            except Exception:
+                pass
         return slug
 
     def update(self, state):

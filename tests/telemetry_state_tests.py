@@ -33,6 +33,16 @@ def test_resolver():
         "MISC_Hull_C": "hull-c",
         "CRUS_Mercury_Star_Runner": "mercury-star-runner",
         "ORIG_M60": "origin-m60",
+        # 토큰 순서가 slug 와 반대인 형식 (2027-01-02 F8C 매핑 없음 보고)
+        "ANVL_Lightning_F8C": "f8c-lightning",
+        "ANVL_Lightning_F8C_Exec_Military": "f8c-lightning",
+        "ANVL_Lightning_F8A": "f8c-lightning",
+        "CRUS_Hercules_C2": "c2-hercules",
+        "CRUS_Hercules_A2": "c2-hercules",
+        # 토큰이 붙은 형식
+        "XIAN_KhartuAl": "khartu-al",
+        "DRAK_CommandModule": "command-module",
+        "KRIG_P52_Merlin": "p-52-merlin",
         # 모르는 함선은 추측하지 않는다
         "XXXX_Unknown_Ship": None,
         "ANVL_Hornet_F7C": None,   # Mk I/II 구분 불가 -> None
@@ -42,6 +52,25 @@ def test_resolver():
     for class_name, expected in cases.items():
         got = r.resolve(class_name)
         assert got == expected, (class_name, got, expected)
+    # 표시명만으로 (class_name 없음) 기본형 포함 전부 도달 가능
+    assert r.resolve(None, "F8C Lightning") == "f8c-lightning"
+    # 전수 점검: 모든 slug 가 순서 뒤집힘/토큰 병합 class_name 으로도
+    # 자기 자신으로 풀리고, 모든 표시명이 자기 slug 로 풀린다.
+    import json
+    with open(os.path.join(REPO, "ship_images.json"),
+              encoding="utf-8") as f:
+        data = json.load(f)
+    for slug in data["slugs"]:
+        toks = ts._tokens(slug)
+        for class_name in ("ANVL_" + "_".join(toks),
+                           "ANVL_" + "_".join(reversed(toks)),
+                           "ANVL_" + "".join(toks)):
+            got = r.resolve(class_name)
+            assert got == slug, (class_name, got, slug)
+    for display, slug in data["variants"].items():
+        assert r.resolve(None, display) == slug, (display, slug)
+        class_name = "ANVL_" + "_".join(ts._tokens(display))
+        assert r.resolve(class_name) == slug, (class_name, slug)
     # 이미지가 실제로 번들돼 있는지
     for slug in ("meteor", "prospector", "constellation-andromeda"):
         path = os.path.join(REPO, "ships", f"{slug}-top.webp")
